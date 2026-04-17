@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telemetry · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+</head>
+<body data-route="/kibana">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Telemetry</h1>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="btn-refresh">Reload</button>
+        <a class="btn btn-primary" id="btn-open" target="_blank" rel="noopener">Open in new tab</a>
+      </div>
+    </header>
+
+    <section class="panel reveal reveal-2">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Kibana</div>
+        <div class="meta">
+          <span class="dim">Endpoint</span>
+          <strong class="mono" id="kb-url">—</strong>
+        </div>
+      </div>
+      <div class="panel-body" id="kb-body">
+        <iframe id="kb-frame" class="kibana-frame" title="Kibana embed"
+                referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <div id="kb-fallback" class="kibana-fallback hidden">
+          <h3>Kibana embed unavailable</h3>
+          <p>The browser blocked the iframe (likely due to <code>X-Frame-Options</code> on the Kibana proxy). Expected for local development builds.</p>
+          <p class="dim">To allow inline embedding in production, set these in <code>kibana.yml</code>:</p>
+          <pre style="text-align: left; background: var(--bg-base); padding: 12px;
+                      border: 1px solid var(--border-default); color: var(--text-secondary);
+                      font-family: var(--font-mono); font-size: 11px; border-radius: var(--r-md);">
+server.publicBaseUrl: "https://your-host:8443/kibana"
+csp.strict: false
+csp.warnLegacyBrowsers: false</pre>
+          <p>and remove <code>X-Frame-Options: DENY</code> from the Nginx proxy config.</p>
+          <a id="btn-fallback" class="btn btn-primary" target="_blank" rel="noopener">
+            Open Kibana in a new window
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script>
+(function () {
+  let kbUrl = "";
+  const proxyPathDefault = "/kibana-proxy/";
+
+  async function init() {
+    let proxyPath = proxyPathDefault;
+    try {
+      const cfg = await API.runtime();
+      kbUrl = cfg.kibana_url || "";
+      proxyPath = cfg.kibana_proxy_path || proxyPathDefault;
+    } catch (e) { console.error(e); }
+
+    document.getElementById("kb-url").textContent = kbUrl || "(not configured)";
+    document.getElementById("btn-open").href     = kbUrl || "#";
+    document.getElementById("btn-fallback").href = kbUrl || "#";
+
+    // Open Kibana directly into Discover with the alerts data view, 24h window,
+    // embedded chrome (no top nav). This is what the committee should see.
+    const discoverPath = "app/discover#/?_g=(filters:!(),refreshInterval:(pause:!f,value:5000),time:(from:now-24h,to:now))" +
+                         "&_a=(columns:!(ip,alert_level,z_statistic,ucl,failure_rate,message),index:sentinel-alerts,interval:auto,sort:!(!('@timestamp',desc)))" +
+                         "&embed=true";
+    const url = (proxyPath.endsWith("/") ? proxyPath : proxyPath + "/") + discoverPath;
+    const frame = document.getElementById("kb-frame");
+    frame.src = url;
+
+    let loaded = false;
+    frame.addEventListener("load", () => {
+      loaded = true;
+      try {
+        if (frame.contentDocument && frame.contentDocument.body) {
+          if (frame.contentDocument.body.children.length === 0) showFallback();
+        }
+      } catch (e) { /* cross-origin guard */ }
+    });
+    setTimeout(() => { if (!loaded) showFallback(); }, 8000);
+  }
+
+  function showFallback() {
+    document.getElementById("kb-frame").classList.add("hidden");
+    document.getElementById("kb-fallback").classList.remove("hidden");
+  }
+
+  document.getElementById("btn-refresh").addEventListener("click", () => {
+    const f = document.getElementById("kb-frame");
+    f.src = f.src;
+  });
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>

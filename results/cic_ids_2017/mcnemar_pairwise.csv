@@ -1,0 +1,4 @@
+model_1,model_2,statistic,p_value,b_only_m1_correct,c_only_m2_correct,significant_at_0.05
+isolation_forest,lof,12.595238095238095,0.00038673078590556464,9,33,True
+isolation_forest,ocsvm,36.026315789473685,1.946706018607358e-09,0,38,True
+lof,ocsvm,3.0,0.0025768280029296875,3,17,True

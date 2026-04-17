@@ -1,0 +1,294 @@
+/* ============================================================
+   Base · Reset · Global
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap');
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-base);
+  font-weight: 400;
+  line-height: var(--lh-normal);
+  letter-spacing: var(--tracking-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "kern", "liga", "calt";
+  min-height: 100vh;
+}
+
+/* Subtle crimson ambient at top — signature atmosphere (works in both themes) */
+body {
+  background-image:
+    radial-gradient(ellipse 100% 50% at 50% 0%, var(--red-tint-s), transparent 55%),
+    linear-gradient(180deg, var(--bg-base) 0, var(--bg-canvas) 80%);
+  background-attachment: fixed;
+}
+
+/* Smooth theme transitions */
+body, .panel, .kpi, .badge, .btn, .topbar, .rail, .footbar,
+.threat-banner, .watch-card, .layer-step, .epl-card, .rationale .r-item,
+.live-ticker .row, table.dt th, table.dt tbody tr,
+.mail-pill, .topbar-meta .chip {
+  transition: background-color var(--dur-2) var(--ease-out),
+              color           var(--dur-2) var(--ease-out),
+              border-color    var(--dur-2) var(--ease-out);
+}
+
+/* ---------- Headings · Chakra Petch gives the cyber-SOC feel ---------- */
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  margin: 0;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-primary);
+}
+
+h1 { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.005em; }
+h2 { font-size: var(--fs-2xl); font-weight: 600; }
+h3 { font-size: var(--fs-xl);  font-weight: 600; }
+h4 { font-size: var(--fs-lg);  font-weight: 600; }
+
+/* ---------- Numbers (tabular) ---------- */
+
+.num,
+table.dt td,
+table.dt th,
+.kpi-value,
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum", "zero", "ss01", "calt";
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: var(--tracking-mono);
+}
+
+/* ---------- Links ---------- */
+
+a {
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: color var(--dur-1) var(--ease-out);
+}
+a:hover { color: var(--red-300); }
+
+/* ---------- Form basics ---------- */
+
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="email"],
+input[type="password"],
+select,
+textarea {
+  background: var(--bg-input);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  outline: none;
+  transition: border-color var(--dur-1) var(--ease-out),
+              box-shadow    var(--dur-1) var(--ease-out),
+              background    var(--dur-1) var(--ease-out);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  min-height: 32px;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--red-500);
+  box-shadow: var(--shadow-focus);
+  background: var(--bg-base);
+}
+
+::placeholder { color: var(--text-dim); }
+
+/* ---------- Selection ---------- */
+
+::selection {
+  background: var(--red-700);
+  color: #fff;
+}
+
+/* ---------- Scrollbars ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--neutral-700) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--neutral-700);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--r-pill);
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--neutral-600); background-clip: padding-box; }
+
+/* ---------- Utility text ---------- */
+
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  display: inline-block;
+  letter-spacing: var(--tracking-mono);
+}
+.label-strong { color: var(--text-secondary); }
+.label-hot    { color: var(--red-400); }
+.label-cold   { color: var(--green-400); }
+.label-warn   { color: var(--amber-400); }
+
+.dim    { color: var(--text-muted); }
+.dimmer { color: var(--text-dim); }
+
+.hot    { color: var(--red-400); }
+.cold   { color: var(--green-400); }
+.warn   { color: var(--amber-400); }
+.info   { color: var(--red-300); }
+
+.tnum   { font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
+
+/* ---------- Code ---------- */
+
+code, .mono {
+  font-family: var(--font-mono);
+  font-size: 0.925em;
+}
+
+/* ---------- Eyebrow (small uppercase label, used for "NOVEL" tags) ---------- */
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--red-400);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.eyebrow::before {
+  content: "";
+  width: 16px;
+  height: 1px;
+  background: var(--red-500);
+}
+.eyebrow.cold { color: var(--green-400); }
+.eyebrow.cold::before { background: var(--green-500); }
+.eyebrow.muted { color: var(--text-muted); }
+.eyebrow.muted::before { background: var(--neutral-600); }
+
+/* ---------- Pulse ---------- */
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1;   transform: scale(1); }
+  50%      { opacity: 0.4; transform: scale(1.2); }
+}
+.pulse {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--green-400);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--green-tint-s);
+  animation: pulse-dot 2s var(--ease-out) infinite;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.pulse-hot  { background: var(--red-400); box-shadow: 0 0 0 3px var(--red-tint-s); }
+.pulse-warn { background: var(--amber-400); box-shadow: 0 0 0 3px var(--amber-tint-s); }
+.pulse-info { background: var(--red-300); box-shadow: 0 0 0 3px var(--red-tint-s); }
+
+@keyframes critical-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--red-glow); }
+  50%      { box-shadow: 0 0 0 6px transparent; }
+}
+
+/* ---------- Shimmer skeleton ---------- */
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg,
+    var(--bg-elevated) 0%,
+    var(--bg-overlay) 50%,
+    var(--bg-elevated) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s linear infinite;
+  border-radius: var(--r-sm);
+}
+
+/* ---------- Reveal (staggered page-in) ---------- */
+
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.reveal { animation: reveal-up 0.4s var(--ease-out) both; }
+.reveal-1 { animation-delay: 0.04s; }
+.reveal-2 { animation-delay: 0.08s; }
+.reveal-3 { animation-delay: 0.12s; }
+.reveal-4 { animation-delay: 0.16s; }
+.reveal-5 { animation-delay: 0.20s; }
+.reveal-6 { animation-delay: 0.24s; }
+
+/* Focus-visible rings for keyboard users */
+:focus-visible {
+  outline: 2px solid var(--red-500);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* ---------- Keyframe: blinking cursor (used in live indicators) ---------- */
+@keyframes blink {
+  0%, 50%  { opacity: 1; }
+  51%, 100%{ opacity: 0; }
+}
+.blink { animation: blink 1s step-end infinite; }
+
+/* Heartbeat flash on SSE event */
+@keyframes blink-off-anim {
+  0%   { color: var(--green-400); }
+  100% { color: inherit; }
+}
+.blink-off { animation: blink-off-anim 0.6s ease-out; }
+
+/* ---------- Flash a newly-added row (live ticker) ---------- */
+@keyframes flash-critical {
+  0%   { background: var(--red-tint); }
+  100% { background: transparent; }
+}
+@keyframes flash-warning {
+  0%   { background: var(--amber-tint); }
+  100% { background: transparent; }
+}

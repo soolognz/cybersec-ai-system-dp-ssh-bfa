@@ -1,0 +1,352 @@
+{
+  "methodology": {
+    "training": "mixed-source normal (sim=2528 + hp_normal=135 = 2663)",
+    "features": [
+      "fail_count",
+      "unique_usernames",
+      "fail_rate",
+      "avg_time_between_events",
+      "min_time_between_events",
+      "invalid_user_count",
+      "unique_ports",
+      "max_retries_flag",
+      "event_density",
+      "username_entropy",
+      "has_accepted",
+      "pam_fail_count",
+      "disconnect_count",
+      "total_events"
+    ],
+    "feature_count": 14,
+    "scaler": "StandardScaler fit on mixed-source train normal",
+    "hp_grid_sizes": {
+      "IF": 36,
+      "OCSVM": 60,
+      "LOF": 60
+    },
+    "evaluation": "multi-phase 5 ratios + HP-only behavior test",
+    "confounding_fix": "honeypot normal included in training \u2192 model sees both sources as normal"
+  },
+  "best_params": {
+    "IF": {
+      "contamination": 0.01,
+      "n_estimators": 100,
+      "max_samples": 0.5
+    },
+    "OCSVM": {
+      "nu": 0.01,
+      "gamma": "scale",
+      "kernel": "rbf"
+    },
+    "LOF": {
+      "n_neighbors": 5,
+      "contamination": 0.01,
+      "metric": "manhattan"
+    }
+  },
+  "test_A_average": {
+    "IF": {
+      "AUC-ROC": 0.9935,
+      "AUC-PR": 0.9275,
+      "F1": 0.952,
+      "Precision": 0.919,
+      "Recall": 0.9923,
+      "FPR": 0.014
+    },
+    "OCSVM": {
+      "AUC-ROC": 0.9979,
+      "AUC-PR": 0.9782,
+      "F1": 0.9413,
+      "Precision": 0.8952,
+      "Recall": 0.9998,
+      "FPR": 0.0193
+    },
+    "LOF": {
+      "AUC-ROC": 0.9949,
+      "AUC-PR": 0.9302,
+      "F1": 0.9607,
+      "Precision": 0.9278,
+      "Recall": 0.9995,
+      "FPR": 0.0123
+    }
+  },
+  "test_A_phases": {
+    "1:1 (balanced)": {
+      "IF": {
+        "AUC-ROC": 0.9938,
+        "AUC-PR": 0.9881,
+        "F1": 0.9869,
+        "Precision": 0.986,
+        "Recall": 0.9877,
+        "FPR": 0.014,
+        "TP": 564,
+        "TN": 563,
+        "FP": 8,
+        "FN": 7
+      },
+      "OCSVM": {
+        "AUC-ROC": 0.9981,
+        "AUC-PR": 0.9972,
+        "F1": 0.9905,
+        "Precision": 0.9811,
+        "Recall": 1.0,
+        "FPR": 0.0193,
+        "TP": 571,
+        "TN": 560,
+        "FP": 11,
+        "FN": 0
+      },
+      "LOF": {
+        "AUC-ROC": 0.9952,
+        "AUC-PR": 0.9894,
+        "F1": 0.9939,
+        "Precision": 0.9879,
+        "Recall": 1.0,
+        "FPR": 0.0123,
+        "TP": 571,
+        "TN": 564,
+        "FP": 7,
+        "FN": 0
+      }
+    },
+    "1:3 (attack-heavy)": {
+      "IF": {
+        "AUC-ROC": 0.9937,
+        "AUC-PR": 0.9961,
+        "F1": 0.9897,
+        "Precision": 0.9953,
+        "Recall": 0.9842,
+        "FPR": 0.014,
+        "TP": 1686,
+        "TN": 563,
+        "FP": 8,
+        "FN": 27
+      },
+      "OCSVM": {
+        "AUC-ROC": 0.9972,
+        "AUC-PR": 0.9988,
+        "F1": 0.9962,
+        "Precision": 0.9936,
+        "Recall": 0.9988,
+        "FPR": 0.0193,
+        "TP": 1711,
+        "TN": 560,
+        "FP": 11,
+        "FN": 2
+      },
+      "LOF": {
+        "AUC-ROC": 0.9944,
+        "AUC-PR": 0.9963,
+        "F1": 0.9968,
+        "Precision": 0.9959,
+        "Recall": 0.9977,
+        "FPR": 0.0123,
+        "TP": 1709,
+        "TN": 564,
+        "FP": 7,
+        "FN": 4
+      }
+    },
+    "3:1 (normal-heavy)": {
+      "IF": {
+        "AUC-ROC": 0.9936,
+        "AUC-PR": 0.9627,
+        "F1": 0.9741,
+        "Precision": 0.9592,
+        "Recall": 0.9895,
+        "FPR": 0.014,
+        "TP": 188,
+        "TN": 563,
+        "FP": 8,
+        "FN": 2
+      },
+      "OCSVM": {
+        "AUC-ROC": 0.9981,
+        "AUC-PR": 0.9914,
+        "F1": 0.9719,
+        "Precision": 0.9453,
+        "Recall": 1.0,
+        "FPR": 0.0193,
+        "TP": 190,
+        "TN": 560,
+        "FP": 11,
+        "FN": 0
+      },
+      "LOF": {
+        "AUC-ROC": 0.9952,
+        "AUC-PR": 0.9693,
+        "F1": 0.9819,
+        "Precision": 0.9645,
+        "Recall": 1.0,
+        "FPR": 0.0123,
+        "TP": 190,
+        "TN": 564,
+        "FP": 7,
+        "FN": 0
+      }
+    },
+    "10:1 (realistic)": {
+      "IF": {
+        "AUC-ROC": 0.9928,
+        "AUC-PR": 0.879,
+        "F1": 0.9344,
+        "Precision": 0.8769,
+        "Recall": 1.0,
+        "FPR": 0.014,
+        "TP": 57,
+        "TN": 563,
+        "FP": 8,
+        "FN": 0
+      },
+      "OCSVM": {
+        "AUC-ROC": 0.998,
+        "AUC-PR": 0.9678,
+        "F1": 0.912,
+        "Precision": 0.8382,
+        "Recall": 1.0,
+        "FPR": 0.0193,
+        "TP": 57,
+        "TN": 560,
+        "FP": 11,
+        "FN": 0
+      },
+      "LOF": {
+        "AUC-ROC": 0.995,
+        "AUC-PR": 0.8917,
+        "F1": 0.9421,
+        "Precision": 0.8906,
+        "Recall": 1.0,
+        "FPR": 0.0123,
+        "TP": 57,
+        "TN": 564,
+        "FP": 7,
+        "FN": 0
+      }
+    },
+    "20:1 (extreme)": {
+      "IF": {
+        "AUC-ROC": 0.9935,
+        "AUC-PR": 0.8117,
+        "F1": 0.875,
+        "Precision": 0.7778,
+        "Recall": 1.0,
+        "FPR": 0.014,
+        "TP": 28,
+        "TN": 563,
+        "FP": 8,
+        "FN": 0
+      },
+      "OCSVM": {
+        "AUC-ROC": 0.9979,
+        "AUC-PR": 0.9358,
+        "F1": 0.8358,
+        "Precision": 0.7179,
+        "Recall": 1.0,
+        "FPR": 0.0193,
+        "TP": 28,
+        "TN": 560,
+        "FP": 11,
+        "FN": 0
+      },
+      "LOF": {
+        "AUC-ROC": 0.9949,
+        "AUC-PR": 0.8045,
+        "F1": 0.8889,
+        "Precision": 0.8,
+        "Recall": 1.0,
+        "FPR": 0.0123,
+        "TP": 28,
+        "TN": 564,
+        "FP": 7,
+        "FN": 0
+      }
+    }
+  },
+  "test_B_hp_only": {
+    "IF": {
+      "AUC-ROC": 0.9881,
+      "AUC-PR": 0.9868,
+      "F1": 0.9831,
+      "Precision": 0.9667,
+      "Recall": 1.0,
+      "FPR": 0.0345,
+      "TP": 29,
+      "TN": 28,
+      "FP": 1,
+      "FN": 0,
+      "HP_normal_correct": 28,
+      "HP_normal_total": 29,
+      "HP_normal_pct": 96.6
+    },
+    "OCSVM": {
+      "AUC-ROC": 0.9893,
+      "AUC-PR": 0.9879,
+      "F1": 0.9667,
+      "Precision": 0.9355,
+      "Recall": 1.0,
+      "FPR": 0.069,
+      "TP": 29,
+      "TN": 27,
+      "FP": 2,
+      "FN": 0,
+      "HP_normal_correct": 27,
+      "HP_normal_total": 29,
+      "HP_normal_pct": 93.1
+    },
+    "LOF": {
+      "AUC-ROC": 0.9655,
+      "AUC-PR": 0.8967,
+      "F1": 0.9831,
+      "Precision": 0.9667,
+      "Recall": 1.0,
+      "FPR": 0.0345,
+      "TP": 29,
+      "TN": 28,
+      "FP": 1,
+      "FN": 0,
+      "HP_normal_correct": 28,
+      "HP_normal_total": 29,
+      "HP_normal_pct": 96.6
+    }
+  },
+  "mcnemar": [
+    {
+      "pair": "IF vs OCSVM",
+      "chi2": 0.5625,
+      "p": 0.453255,
+      "significant": "False",
+      "only_m1": 6,
+      "only_m2": 10
+    },
+    {
+      "pair": "IF vs LOF",
+      "chi2": 2.7222,
+      "p": 0.09896,
+      "significant": "False",
+      "only_m1": 5,
+      "only_m2": 13
+    },
+    {
+      "pair": "OCSVM vs LOF",
+      "chi2": 0.9,
+      "p": 0.342782,
+      "significant": "False",
+      "only_m1": 3,
+      "only_m2": 7
+    }
+  ],
+  "timing": {
+    "IF": {
+      "train_s": 0.171,
+      "per_sample_ms": 0.0104
+    },
+    "OCSVM": {
+      "train_s": 0.0077,
+      "per_sample_ms": 0.0018
+    },
+    "LOF": {
+      "train_s": 0.04,
+      "per_sample_ms": 0.0114
+    }
+  }
+}

@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSH-AI — Sơ đồ đồ án tốt nghiệp</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', 'Inter', -apple-system, sans-serif;
+    background: #f5f7fa;
+    color: #1a202c;
+    margin: 0;
+    padding: 0;
+    line-height: 1.6;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+    color: white;
+    padding: 40px 20px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  header h1 {
+    margin: 0 0 8px 0;
+    font-size: 2.2em;
+    letter-spacing: -0.5px;
+  }
+  header p {
+    margin: 4px 0;
+    opacity: 0.92;
+    font-size: 1.05em;
+  }
+  .meta {
+    font-size: 0.9em;
+    opacity: 0.8;
+    margin-top: 12px;
+  }
+  nav {
+    position: sticky;
+    top: 0;
+    background: white;
+    border-bottom: 2px solid #e2e8f0;
+    padding: 14px 20px;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  }
+  nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  nav a {
+    display: inline-block;
+    padding: 8px 16px;
+    background: #edf2f7;
+    color: #2d3748;
+    text-decoration: none;
+    border-radius: 6px;
+    font-size: 0.9em;
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+  nav a:hover {
+    background: #3b82f6;
+    color: white;
+    transform: translateY(-1px);
+  }
+  main {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 30px 20px;
+  }
+  .diagram-card {
+    background: white;
+    border-radius: 12px;
+    padding: 30px;
+    margin-bottom: 40px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    border: 1px solid #e2e8f0;
+  }
+  .diagram-card h2 {
+    color: #1e3a8a;
+    margin-top: 0;
+    border-bottom: 3px solid #3b82f6;
+    padding-bottom: 12px;
+    font-size: 1.6em;
+  }
+  .diagram-card .subtitle {
+    color: #64748b;
+    font-size: 0.95em;
+    margin-bottom: 20px;
+    font-style: italic;
+  }
+  .mermaid {
+    background: #fafbfc;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    overflow-x: auto;
+    border: 1px solid #edf2f7;
+  }
+  .usage-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+    font-size: 0.95em;
+  }
+  .usage-table th, .usage-table td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .usage-table th {
+    background: #f1f5f9;
+    font-weight: 600;
+    color: #1e3a8a;
+  }
+  .usage-table tr:hover {
+    background: #f8fafc;
+  }
+  .print-btn {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 12px 20px;
+    background: #1e3a8a;
+    color: white;
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    font-size: 0.95em;
+    box-shadow: 0 4px 12px rgba(30,58,138,0.3);
+    z-index: 1000;
+  }
+  .print-btn:hover { background: #2563eb; }
+  footer {
+    text-align: center;
+    padding: 30px 20px;
+    color: #64748b;
+    font-size: 0.9em;
+    border-top: 1px solid #e2e8f0;
+    background: white;
+  }
+  @media print {
+    nav, .print-btn { display: none; }
+    .diagram-card { page-break-inside: avoid; box-shadow: none; border: 1px solid #ccc; }
+    header { background: #1e3a8a !important; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛡️ SSH-AI: Hệ thống phát hiện Brute-force SSH</h1>
+  <p>Isolation Forest + Ngưỡng động EWMA + Trust Score</p>
+  <p class="meta">Đồ án tốt nghiệp &nbsp;•&nbsp; VPS: <YOUR_VPS_HOSTNAME> (<YOUR_VPS_PUBLIC_IP>) &nbsp;•&nbsp; /opt/ssh-ai</p>
+</header>
+
+<nav>
+  <ul>
+    <li><a href="#fig1">① Kiến trúc tổng thể</a></li>
+    <li><a href="#fig2">② Pipeline huấn luyện</a></li>
+    <li><a href="#fig3">③ 4-Layer Detection ⭐</a></li>
+    <li><a href="#fig4">④ Trust Score</a></li>
+    <li><a href="#fig5">⑤ Công thức ngưỡng động</a></li>
+    <li><a href="#fig6">⑥ Sequence phản hồi</a></li>
+    <li><a href="#usage">📋 Gợi ý sử dụng</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<section id="fig1" class="diagram-card">
+  <h2>Sơ đồ 1 — Kiến trúc tổng thể hệ thống SSH-AI</h2>
+  <p class="subtitle">Toàn cảnh các thành phần: SSH daemon, AI engine, Fail2ban response, ELK stack quan sát.</p>
+  <div class="mermaid">
+flowchart LR
+    subgraph VPS["🖥️ VPS <YOUR_VPS_HOSTNAME> (<YOUR_VPS_PUBLIC_IP>)"]
+        direction TB
+        ATK["🌐 Internet / Attacker"] -->|SSH :22| SSHD["OpenSSH Daemon<br/>MaxStartups 3:30:10<br/>MaxAuthTries 4"]
+        SSHD -->|auth events| AUTH["/var/log/auth.log"]
+
+        subgraph AI["🧠 SSH-AI Engine (/opt/ssh-ai)"]
+            direction TB
+            MON["06_realtime_monitor.py<br/>systemd: ssh-ai-monitor.service"]
+            MODELS[("models/<br/>• isolation_forest.pkl<br/>• scaler.pkl<br/>• dynamic_threshold_config.json")]
+            STATE[("logs/monitor_state.json<br/>Persistent IP state")]
+            ALERTS[("logs/alerts.jsonl<br/>logs/es_events.jsonl")]
+            MON -.load.-> MODELS
+            MON <-.read/write.-> STATE
+            MON -->|append| ALERTS
+        end
+
+        AUTH -->|tail -f| MON
+
+        subgraph RESP["🛡️ Response Layer"]
+            F2B["Fail2ban<br/>jail: sshd-ai<br/>bantime 7200s"]
+            NFT["nftables / iptables"]
+            CK["conntrack-kill action<br/>(cắt session đang sống)"]
+            F2B --> NFT
+            F2B --> CK
+        end
+        ALERTS -->|filter match| F2B
+        NFT -->|DROP| ATK
+
+        subgraph ELK["📊 ELK Stack (Docker)"]
+            LS["Logstash"]
+            ES[("Elasticsearch :9200<br/>4 indices ssh-ai-*")]
+            KB["Kibana :5601"]
+            LS --> ES --> KB
+        end
+        ALERTS -->|shipped| LS
+
+        NGX["Nginx :8443<br/>Basic Auth"] --> KB
+    end
+
+    USER["👨‍💼 Admin / Hội đồng"] -->|HTTPS| NGX
+  </div>
+</section>
+
+<section id="fig2" class="diagram-card">
+  <h2>Sơ đồ 2 — Pipeline huấn luyện (offline training)</h2>
+  <p class="subtitle">5 bước tuần tự từ raw log → mô hình Isolation Forest sẵn sàng deploy.</p>
+  <div class="mermaid">
+flowchart LR
+    subgraph RAW["📁 Dữ liệu thô"]
+        H["honeypot_auth.log<br/>(nhãn: attack)"]
+        S["simulation_auth.log<br/>(nhãn: normal)"]
+    end
+
+    H --> P1
+    S --> P1
+    P1["<b>01_parse_and_label.py</b><br/>Regex parser<br/>→ CSV labeled events"]
+    P1 --> P2["<b>02_feature_engineering.py</b><br/>Sliding window 2 phút<br/>→ 19 features/IP/window<br/>14 per-window + 5 cumulative"]
+
+    P2 --> SPLIT{{"Time-based split<br/>70% train / 15% val / 15% test"}}
+    SPLIT --> P3["<b>03_train_and_evaluate.py</b><br/>StandardScaler fit<br/>Isolation Forest<br/>n_estimators=200<br/>contamination=0.02"]
+
+    P3 --> EVAL["5-phase evaluation<br/>1:1 / 1:3 / 3:1 / 10:1 / 20:1<br/>AUC-ROC, F1, Precision, Recall"]
+    EVAL --> P4["<b>04_generate_charts.py</b><br/>ROC, PR, confusion matrix"]
+    P3 --> P5["<b>05_dynamic_threshold.py</b><br/>Quantile-based:<br/>warning_q=0.03<br/>attack_q=0.005"]
+
+    P3 --> M1(["isolation_forest_model.pkl"])
+    P3 --> M2(["scaler.pkl"])
+    P5 --> M3(["dynamic_threshold_config.json"])
+    P2 --> M4(["feature_cols.json"])
+
+    M1 --> DEPLOY
+    M2 --> DEPLOY
+    M3 --> DEPLOY
+    M4 --> DEPLOY
+    DEPLOY[["✅ Ready for realtime monitor"]]
+  </div>
+</section>
+
+<section id="fig3" class="diagram-card">
+  <h2>Sơ đồ 3 — Luồng phát hiện realtime (4-Layer Detection) ⭐</h2>
+  <p class="subtitle">Đây là sơ đồ TRỌNG TÂM của đồ án — thể hiện logic 4 tầng phát hiện, kết hợp ML + rule-based + trust-aware.</p>
+  <div class="mermaid">
+flowchart TD
+    START(["📥 Log line mới từ /var/log/auth.log"]) --> PARSE["parse_log_line()<br/>Regex ISO / syslog"]
+    PARSE -->|event dict| SKIP{"ip ∈ blocked_ips<br/>hoặc WHITELIST?"}
+    SKIP -->|Yes| END1(["⏭️ Skip"])
+    SKIP -->|No| COUNT["Cập nhật counter:<br/>ip_total_fails[ip] += 1<br/>ip_total_events[ip] += 1<br/>ip_first_seen, ip_all_ports"]
+
+    COUNT --> TRUST["<b>update_trust(ip, event)</b><br/>• accepted: trust += 0.25<br/>• failed: trust -= 0.05<br/>• 10 fails → reset trust=0<br/>• decay 0.05/10min"]
+
+    TRUST --> FEAT["<b>compute_features_for_ip(ip)</b><br/>Tính 19 features<br/>14 per-window + 5 cumulative"]
+
+    FEAT --> SCALE["scaler.transform(X)"]
+    SCALE --> IF["🌲 Isolation Forest<br/>score = decision_function(X)"]
+    IF --> EWMA["EWMA update:<br/>ewma ← α·score + (1-α)·ewma<br/>α = 0.5"]
+
+    EWMA --> L1{"<b>LAYER 1</b><br/>cumulative_fails &lt; 2?"}
+    L1 -->|Yes| NORMAL(["✅ NORMAL<br/>không log alert"])
+
+    L1 -->|No| L2{"<b>LAYER 2 — Hard Block</b><br/>cumulative ≥ 7×(1+trust×1.5)?"}
+    L2 -->|Yes| CRIT1(["🚨 CRITICAL<br/>safety net lifetime"])
+
+    L2 -->|No| CALC["<b>LAYER 3 — Dynamic</b><br/>ewma_pressure = max(0, (score_mean − ewma)/score_std)<br/>trust_floor = round(3 + 5×trust)<br/>min_fails_dyn = clamp(trust_floor − pressure, 2, 10)<br/>eff_threshold = (attack_thr + fails×0.01)×trust_factor + ewma_adj"]
+
+    CALC --> L3{"cumulative ≥ min_fails_dyn<br/>AND<br/>score &lt; eff_threshold?"}
+    L3 -->|Yes| CRIT2(["🚨 CRITICAL<br/>dynamic block"])
+
+    L3 -->|No| L4{"<b>LAYER 4</b><br/>score &lt; eff_threshold?"}
+    L4 -->|Yes| WARN(["⚠️ WARNING<br/>log, không block"])
+    L4 -->|No| NORMAL2(["✅ NORMAL"])
+
+    CRIT1 --> ACTION["<b>generate_alert()</b><br/>→ alerts.jsonl<br/>→ es_events.jsonl<br/>→ trigger_fail2ban()"]
+    CRIT2 --> ACTION
+    ACTION --> F2B["⛔ fail2ban-client set sshd-ai banip<br/>+ conntrack-kill session đang sống"]
+
+    style CRIT1 fill:#ff6b6b,color:#fff
+    style CRIT2 fill:#ff6b6b,color:#fff
+    style WARN fill:#ffd93d
+    style NORMAL fill:#6bcf7f
+    style NORMAL2 fill:#6bcf7f
+    style ACTION fill:#4a90e2,color:#fff
+  </div>
+</section>
+
+<section id="fig4" class="diagram-card">
+  <h2>Sơ đồ 4 — Trust Score State Machine</h2>
+  <p class="subtitle">Mô hình trạng thái của điểm tin cậy: tăng khi login OK, giảm khi fail, tự giảm theo thời gian.</p>
+  <div class="mermaid">
+stateDiagram-v2
+    [*] --> Untrusted: IP mới trust=0.0
+
+    Untrusted --> LowTrust: login OK +0.25
+    LowTrust --> MidTrust: login OK +0.25
+    MidTrust --> HighTrust: login OK +0.25
+    HighTrust --> FullTrust: login OK +0.25 (cap 1.0)
+
+    LowTrust --> Untrusted: failed -0.05
+    MidTrust --> LowTrust: failed -0.05
+    HighTrust --> MidTrust: failed -0.05
+    FullTrust --> HighTrust: failed -0.05
+
+    LowTrust --> Untrusted: 10 fails liên tiếp RESET
+    MidTrust --> Untrusted: 10 fails liên tiếp RESET
+    HighTrust --> Untrusted: 10 fails liên tiếp RESET
+    FullTrust --> Untrusted: 10 fails liên tiếp RESET
+
+    LowTrust --> Untrusted: decay 0.05/10min idle
+    MidTrust --> LowTrust: decay 0.05/10min idle
+    HighTrust --> MidTrust: decay 0.05/10min idle
+    FullTrust --> HighTrust: decay 0.05/10min idle
+
+    note right of Untrusted
+        min_fails_dyn = max(2, 3 − pressure)
+        hard_block = 7
+        → BLOCK NHANH
+    end note
+
+    note right of FullTrust
+        min_fails_dyn = 8
+        hard_block = 7×2.5 ≈ 17
+        → BẢO VỆ MẠNH
+    end note
+  </div>
+</section>
+
+<section id="fig5" class="diagram-card">
+  <h2>Sơ đồ 5 — Công thức Dynamic Threshold (khối toán học)</h2>
+  <p class="subtitle">Trực quan hoá cách ngưỡng eff_threshold và min_fails_dyn được tính từ 4 biến: fails, trust, EWMA, IF score.</p>
+  <div class="mermaid">
+flowchart TB
+    subgraph INPUT["📥 Inputs per IP"]
+        I1["score (IF decision_function)"]
+        I2["cumulative_fails"]
+        I3["trust ∈ [0, 1]"]
+        I4["ewma (α=0.5)"]
+        I5["score_mean, score_std"]
+    end
+
+    I2 --> BASE
+    I5 --> BASE
+    BASE["<b>base_threshold</b><br/>= attack_thr + fails × 0.01<br/>(graduated)"]
+
+    I3 --> TF["<b>trust_factor</b><br/>= 1 + trust × 1.5"]
+
+    BASE --> GRAD
+    TF --> GRAD
+    GRAD["<b>graduated_threshold</b><br/>= base × trust_factor<br/>(nếu base&lt;0)"]
+
+    I4 --> EWADJ
+    I5 --> EWADJ
+    EWADJ["<b>ewma_adjustment</b><br/>= max(0, (score_mean − ewma) × 0.15)"]
+
+    GRAD --> EFF
+    EWADJ --> EFF
+    EFF["⭐ <b>eff_threshold</b><br/>= graduated + ewma_adjustment"]
+
+    I4 --> PRES
+    I5 --> PRES
+    PRES["<b>ewma_pressure</b><br/>= max(0, (score_mean − ewma) / score_std)<br/>(z-score)"]
+
+    I3 --> FLOOR["<b>trust_floor</b><br/>= round(3 + 5 × trust)"]
+
+    FLOOR --> MINF
+    PRES --> MINF
+    MINF["⭐ <b>min_fails_dyn</b><br/>trust≥0.25: = trust_floor<br/>trust&lt;0.25: = max(2, trust_floor − pressure)<br/>clamp [2, 10]"]
+
+    I1 --> DEC
+    I2 --> DEC
+    EFF --> DEC
+    MINF --> DEC
+    DEC{"<b>BLOCK?</b><br/>fails ≥ min_fails_dyn<br/>AND score &lt; eff_threshold"}
+    DEC -->|Yes| BLK(["🚨 CRITICAL"])
+    DEC -->|No| CONT(["→ Layer 4 check"])
+
+    style EFF fill:#ffd93d,stroke:#333,stroke-width:2px
+    style MINF fill:#ffd93d,stroke:#333,stroke-width:2px
+    style BLK fill:#ff6b6b,color:#fff
+  </div>
+</section>
+
+<section id="fig6" class="diagram-card">
+  <h2>Sơ đồ 6 — Sequence Diagram: từ packet tấn công đến khi bị chặn</h2>
+  <p class="subtitle">Trình tự tương tác giữa attacker → SSHD → monitor → Isolation Forest → Fail2ban → nftables.</p>
+  <div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant ATK as 🦹 Attacker
+    participant SSHD as OpenSSH
+    participant LOG as /var/log/auth.log
+    participant MON as ssh-ai-monitor
+    participant MDL as Isolation Forest
+    participant F2B as Fail2ban
+    participant NFT as nftables
+    participant ES as Elasticsearch
+
+    ATK->>SSHD: SSH brute-force (try password #1..N)
+    SSHD->>LOG: Failed password for root from IP
+    LOG-->>MON: tail -f new line
+    MON->>MON: parse → update counters → update_trust
+    MON->>MON: compute 19 features (sliding window + cumulative)
+    MON->>MDL: scaler.transform → decision_function
+    MDL-->>MON: anomaly_score
+    MON->>MON: EWMA update, compute eff_threshold + min_fails_dyn
+
+    alt Layer 2 HARD_BLOCK (fails ≥ 7×trust_factor)
+        MON->>MON: label = CRITICAL (safety net)
+    else Layer 3 Dynamic (fails ≥ min_fails_dyn AND score < eff_threshold)
+        MON->>MON: label = CRITICAL (dynamic)
+    else Layer 4 (score < eff_threshold)
+        MON->>MON: label = WARNING (không block)
+    end
+
+    MON->>LOG: append alerts.jsonl (CRITICAL)
+    MON->>ES: POST ssh-ai-ip-summary/_update
+    MON->>F2B: fail2ban-client set sshd-ai banip
+    F2B->>NFT: add rule drop src IP
+    F2B->>F2B: exec conntrack-kill action
+    Note over F2B,NFT: conntrack -D -s IP<br/>ss -K dst IP
+    NFT-->>ATK: ❌ packets DROPPED
+    Note over ATK: Session đang sống<br/>cũng bị cắt ngay
+  </div>
+</section>
+
+<section id="usage" class="diagram-card">
+  <h2>📋 Gợi ý sử dụng trong báo cáo đồ án</h2>
+  <table class="usage-table">
+    <thead>
+      <tr><th>Chương / Slide</th><th>Sơ đồ phù hợp</th><th>Mục đích</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Chương 3 — Phân tích & Thiết kế</td><td>Sơ đồ 1</td><td>Giới thiệu toàn cảnh hệ thống, các thành phần và luồng dữ liệu</td></tr>
+      <tr><td>Chương 4 — Xây dựng mô hình</td><td>Sơ đồ 2</td><td>Minh hoạ pipeline training ML, từ raw log đến artifact</td></tr>
+      <tr><td><b>Chương 5 — Cơ chế phát hiện ⭐</b></td><td><b>Sơ đồ 3</b></td><td>Sơ đồ TRỌNG TÂM, thể hiện logic 4-layer detection</td></tr>
+      <tr><td>Chương 5 — Cơ chế Trust Score</td><td>Sơ đồ 4</td><td>State machine của điểm tin cậy theo hành vi IP</td></tr>
+      <tr><td>Chương 5 — Công thức ngưỡng động</td><td>Sơ đồ 5</td><td>Giải thích toán học: eff_threshold & min_fails_dyn</td></tr>
+      <tr><td>Chương 6 — Demo & Kết quả</td><td>Sơ đồ 6</td><td>Sequence diagram thể hiện phản hồi end-to-end</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:20px; padding:16px; background:#fef3c7; border-left:4px solid #f59e0b; border-radius:6px;">
+    <b>💡 Tips khi bảo vệ:</b> Khi hội đồng hỏi "điểm mới của đồ án là gì?", hãy chỉ vào <b>Sơ đồ 3</b> và <b>Sơ đồ 5</b> —
+    đây là nơi thể hiện rõ sự kết hợp giữa ML (Isolation Forest) + rule-based (HARD_BLOCK) + adaptive (EWMA + Trust)
+    thành một cơ chế 4 tầng mà các giải pháp truyền thống (Fail2ban đơn thuần) không có.
+  </p>
+</section>
+
+</main>
+
+<button class="print-btn" onclick="window.print()">🖨️ In / Lưu PDF</button>
+
+<footer>
+  <p>SSH-AI Thesis Diagrams &nbsp;•&nbsp; Generated on <script>document.write(new Date().toLocaleDateString('vi-VN'))</script></p>
+  <p>Mở file này trong Chrome/Edge → Right-click từng sơ đồ → "Save image as..." để lưu PNG cho slide</p>
+</footer>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'default',
+    flowchart: { curve: 'basis', htmlLabels: true, useMaxWidth: true },
+    sequence: { useMaxWidth: true, wrap: true },
+    stateDiagram: { useMaxWidth: true },
+    themeVariables: {
+      primaryColor: '#dbeafe',
+      primaryTextColor: '#1e3a8a',
+      primaryBorderColor: '#3b82f6',
+      lineColor: '#64748b',
+      fontFamily: 'Segoe UI, Inter, sans-serif'
+    }
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prediction · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+<body data-route="/early-prediction">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Prediction</h1>
+      </div>
+      <div class="actions">
+        <a class="btn btn-ghost" href="/">← Overview</a>
+      </div>
+    </header>
+
+    <section class="panel reveal reveal-2">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Detector parameters</div>
+        <div class="meta dim">Calibrated baseline · runtime-immutable</div>
+      </div>
+      <div class="panel-body">
+        <div class="param-grid">
+          <div class="param">
+            <div class="lbl">Smoothing (α)</div>
+            <div class="val hot" id="cfg-alpha">—</div>
+          </div>
+          <div class="param">
+            <div class="lbl">Width factor (L)</div>
+            <div class="val" id="cfg-L">—</div>
+          </div>
+          <div class="param">
+            <div class="lbl">Baseline mean</div>
+            <div class="val" id="cfg-mu0">—</div>
+          </div>
+          <div class="param">
+            <div class="lbl">Baseline stdev</div>
+            <div class="val" id="cfg-sigma0">—</div>
+          </div>
+          <div class="param">
+            <div class="lbl">Steady threshold</div>
+            <div class="val warn" id="cfg-steady-ucl">—</div>
+          </div>
+          <div class="param">
+            <div class="lbl">False-alarm interval</div>
+            <div class="val cold" id="cfg-arl0">—</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Threshold convergence — live IPs overlaid</div>
+        <div class="meta dim">Dots above the curve are in alarm state</div>
+      </div>
+      <div class="panel-body">
+        <div id="chart-ucl" class="chart-box tall"></div>
+      </div>
+    </section>
+
+    <section class="grid-2-1 reveal reveal-4" style="margin-top: var(--sp-5)">
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Smoothed score · per-IP history</div>
+          <div class="meta">
+            <select id="ip-picker" class="select-compact" aria-label="Select IP">
+              <option value="">— select IP —</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-ewma" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent cold"></span>Trust</div>
+          <div class="meta">
+            <span class="dim">IP:</span>
+            <strong class="mono" id="ip-name">—</strong>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-trust" class="chart-box short"></div>
+          <div class="stat-row">
+            <span class="lbl">Cumulative fails</span>
+            <span class="val" id="ip-fails">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="lbl">Total events</span>
+            <span class="val" id="ip-events">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="lbl">Alert level</span>
+            <span class="val" id="ip-level">—</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <section class="panel reveal reveal-5" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Decision breakdown</div>
+        <div class="meta dim">Per-IP smoothed score vs threshold</div>
+      </div>
+      <div class="panel-body">
+        <div class="explain-block" id="formula-block">
+          <div class="line">
+            <span class="lbl">Select an IP above to see breakdown</span>
+            <span class="val">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layer ladder kept hidden so existing JS still has the element to query -->
+    <div class="hidden" id="layer-ladder">
+      <div class="layer-step layer-1"><div class="step-num">1</div><div><div class="step-title">Insufficient evidence</div><div class="step-desc">—</div></div><div class="step-action">Normal</div></div>
+      <div class="layer-step layer-2"><div class="step-num">2</div><div><div class="step-title">Hard block</div><div class="step-desc">—</div></div><div class="step-action">Critical</div></div>
+      <div class="layer-step layer-3"><div class="step-num">3</div><div><div class="step-title">Alarm</div><div class="step-desc">—</div></div><div class="step-action">Critical</div></div>
+      <div class="layer-step layer-4"><div class="step-num">4</div><div><div class="step-title">Early warning</div><div class="step-desc">—</div></div><div class="step-action">Warning</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/charts.js"></script>
+<script src="/assets/js/page-early-prediction.js"></script>
+</body>
+</html>

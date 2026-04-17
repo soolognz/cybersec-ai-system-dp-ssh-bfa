@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+</head>
+<body>
+<div class="login-shell">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <path d="M12 2l9 4v6c0 5-3.8 9-9 10-5.2-1-9-5-9-10V6l9-4z" fill="currentColor"/>
+          <path d="M8.5 12.5l2.5 2.5 4.5-5" stroke="#04161c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="name">Sentinel</div>
+        <div class="sub">SSH Defense</div>
+      </div>
+    </div>
+
+    <h1>Sign in to continue</h1>
+
+    <div class="login-error" id="err"></div>
+
+    <form class="login-form" id="login-form">
+      <label>
+        <span class="lbl">Username</span>
+        <input type="text" name="username" autocomplete="username" required autofocus>
+      </label>
+      <label>
+        <span class="lbl">Password</span>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn-primary">Sign in</button>
+    </form>
+
+    <div class="login-foot">
+      Secure session · Sentinel v2.0
+    </div>
+  </div>
+</div>
+
+<script>
+  const form = document.getElementById("login-form");
+  const err  = document.getElementById("err");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    err.classList.remove("show");
+    const fd = new FormData(form);
+    try {
+      const r = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: fd.get("username"),
+          password: fd.get("password"),
+        }),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        throw new Error(data.detail || data.error || "Authentication failed");
+      }
+      const params = new URLSearchParams(location.search);
+      const next = params.get("next") || "/";
+      location.href = next;
+    } catch (e) {
+      err.textContent = "Access denied · " + e.message;
+      err.classList.add("show");
+    }
+  });
+</script>
+</body>
+</html>

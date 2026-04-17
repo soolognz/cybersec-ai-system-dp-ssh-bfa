@@ -1,0 +1,26 @@
+{
+  "model_type": "Isolation Forest",
+  "alpha": 0.5,
+  "warning_quantile": 0.03,
+  "attack_quantile": 0.005,
+  "warning_threshold": 0.02235770817795947,
+  "attack_threshold": -0.0974845156326475,
+  "score_mean": 0.2218714645950964,
+  "score_std": 0.08940234317373673,
+  "feature_cols": [
+    "fail_count",
+    "unique_usernames",
+    "fail_rate",
+    "avg_time_between_events",
+    "min_time_between_events",
+    "invalid_user_count",
+    "unique_ports",
+    "max_retries_flag",
+    "event_density",
+    "username_entropy",
+    "has_accepted",
+    "pam_fail_count",
+    "disconnect_count",
+    "total_events"
+  ]
+}

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reports · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+</head>
+<body data-route="/reports">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Reports</h1>
+      </div>
+    </header>
+
+    <section class="panel reveal reveal-2">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Generate new report</div>
+      </div>
+      <div class="panel-body flush">
+        <form class="report-form" id="report-form">
+          <label>
+            <span class="lbl">Report type</span>
+            <select name="kind">
+              <option value="incident">Incident summary</option>
+              <option value="daily">Daily operations</option>
+              <option value="weekly">Weekly summary</option>
+              <option value="ewma">Threshold validation</option>
+            </select>
+          </label>
+          <label>
+            <span class="lbl">Time window (hours)</span>
+            <input type="number" name="hours" value="24" min="1" max="720">
+          </label>
+          <label>
+            <span class="lbl">Title (optional)</span>
+            <input type="text" name="title" placeholder="Auto from type + window">
+          </label>
+          <label>
+            <span class="lbl">&nbsp;</span>
+            <button class="btn btn-primary" type="submit">Generate</button>
+          </label>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Archive</div>
+        <div class="meta dim">Most recent first · Edit, Export, or Delete</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="reports-table">
+          <thead>
+            <tr>
+              <th>#</th><th>ID</th><th>Title</th><th>Type</th>
+              <th>Window</th><th>Events</th><th>Critical</th>
+              <th>Warning</th><th>Generated</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Edit report popup (hidden by default) -->
+    <div class="modal-overlay" id="edit-modal" style="display:none">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>Edit Report</h3>
+          <button class="btn btn-sm btn-ghost" id="edit-close">Close</button>
+        </div>
+        <div class="modal-body">
+          <p class="dim" style="margin-bottom:var(--sp-3)">Edit report content before exporting. Changes are saved to the server.</p>
+          <input type="hidden" id="edit-rid">
+          <label>
+            <span class="lbl">Title</span>
+            <input type="text" id="edit-title" style="width:100%">
+          </label>
+          <label style="margin-top:var(--sp-3)">
+            <span class="lbl">Report content (HTML)</span>
+            <textarea id="edit-content" rows="16" style="width:100%;font-family:var(--font-mono);font-size:12px;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-default);border-radius:var(--r-md);padding:var(--sp-3);resize:vertical"></textarea>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-primary" id="edit-save">Save & Close</button>
+          <div class="export-dropdown" style="display:inline-block">
+            <button class="btn btn-ghost" id="edit-export-btn">Export ▾</button>
+            <div class="export-menu" id="edit-export-menu">
+              <a class="export-item" id="edit-export-pdf" target="_blank">PDF</a>
+              <a class="export-item" id="edit-export-md">Markdown</a>
+              <a class="export-item" id="edit-export-json" target="_blank">JSON</a>
+              <a class="export-item" id="edit-export-html" target="_blank">HTML</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script>
+(function () {
+  async function load() {
+    try {
+      const data = await API.reports();
+      const tbody = document.querySelector("#reports-table tbody");
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const items = data.items || [];
+      if (!items.length) {
+        tbody.appendChild(h("tr", null,
+          h("td", { colspan: 10, class: "dim", style: { padding: "32px", textAlign: "center" } },
+            "No reports yet. Generate one above."),
+        ));
+        return;
+      }
+      items.forEach((r, i) => {
+        const t   = r.totals || {};
+        const lvl = t.by_level || {};
+        const editBtn = h("button", { class: "btn btn-sm btn-ghost", title: "Edit report" }, "Edit");
+        editBtn.addEventListener("click", () => openEditModal(r.id, r.title));
+        const delBtn = h("button", { class: "btn btn-sm btn-danger", title: "Delete report" }, "Del");
+        delBtn.addEventListener("click", async () => {
+          if (!confirm("Delete report " + r.id + "?")) return;
+          try {
+            await API._fetch("/api/reports/" + r.id, { method: "DELETE" });
+            toast("Report deleted", "ok");
+            load();
+          } catch (err) { toast("Delete failed: " + err.message, "hot"); }
+        });
+        const expBtn = h("button", { class: "btn btn-sm btn-primary", title: "Export" }, "Export ▾");
+        const expMenu = h("div", { class: "export-menu" },
+          h("a", { class: "export-item", href: "/reports/" + r.id + ".pdf", target: "_blank" }, "PDF"),
+          h("a", { class: "export-item", href: "/reports/" + r.id + ".md", download: "sentinel-" + r.id + ".md" }, "Markdown"),
+          h("a", { class: "export-item", href: "/api/reports/" + r.id, target: "_blank" }, "JSON"),
+          h("a", { class: "export-item", href: "/reports/" + r.id + ".html", target: "_blank" }, "HTML"),
+        );
+        expBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          document.querySelectorAll(".export-menu.open").forEach(m => m.classList.remove("open"));
+          expMenu.classList.toggle("open");
+        });
+        const expWrap = h("div", { class: "export-dropdown" });
+        expWrap.appendChild(expBtn);
+        expWrap.appendChild(expMenu);
+
+        tbody.appendChild(h("tr", null,
+          h("td", { class: "dim" }, String(i + 1).padStart(2, "0")),
+          h("td", null, h("span", { class: "ip" }, r.id)),
+          h("td", null, r.title || "—"),
+          h("td", { class: "dim" }, r.kind || "—"),
+          h("td", { class: "dim" }, r.hours + "h"),
+          h("td", { class: "num" }, fmt.num(t.events || 0)),
+          h("td", { class: "num hot" }, fmt.num(lvl.CRITICAL || 0)),
+          h("td", { class: "num warn" }, fmt.num(lvl.WARNING  || 0)),
+          h("td", { class: "dim" }, fmt.time(r.generated)),
+          h("td", null, h("div", { style: "display:flex;gap:4px;align-items:center" }, editBtn, expWrap, delBtn)),
+        ));
+      });
+      document.addEventListener("click", () => {
+        document.querySelectorAll(".export-menu.open").forEach(m => m.classList.remove("open"));
+      });
+    } catch (e) { toast("Failed to load reports: " + e.message, "hot"); }
+  }
+
+  document.getElementById("report-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const r = await API.reportGenerate({
+        kind: fd.get("kind"),
+        hours: parseInt(fd.get("hours") || "24", 10),
+        title: fd.get("title") || null,
+      });
+      toast(`Report ${r.report.id} generated`, "ok");
+      load();
+    } catch (err) { toast("Generation failed: " + err.message, "hot"); }
+  });
+
+  /* ---- Edit modal ---- */
+  async function openEditModal(rid, title) {
+    const modal = document.getElementById("edit-modal");
+    document.getElementById("edit-rid").value = rid;
+    document.getElementById("edit-title").value = title || "";
+    // Load HTML content
+    try {
+      const resp = await fetch("/reports/" + rid + ".html");
+      const html = await resp.text();
+      document.getElementById("edit-content").value = html;
+    } catch (e) {
+      document.getElementById("edit-content").value = "Failed to load report content.";
+    }
+    // Set export links
+    document.getElementById("edit-export-pdf").href = "/reports/" + rid + ".pdf";
+    document.getElementById("edit-export-md").href = "/reports/" + rid + ".md";
+    document.getElementById("edit-export-md").download = "sentinel-" + rid + ".md";
+    document.getElementById("edit-export-json").href = "/api/reports/" + rid;
+    document.getElementById("edit-export-html").href = "/reports/" + rid + ".html";
+    modal.style.display = "flex";
+  }
+
+  document.getElementById("edit-close").addEventListener("click", () => {
+    document.getElementById("edit-modal").style.display = "none";
+  });
+  document.getElementById("edit-modal").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.style.display = "none";
+  });
+
+  document.getElementById("edit-save").addEventListener("click", async () => {
+    const rid = document.getElementById("edit-rid").value;
+    const content = document.getElementById("edit-content").value;
+    const title = document.getElementById("edit-title").value;
+    try {
+      await API._fetch("/api/reports/" + rid + "/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ html: content, title: title }),
+      });
+      toast("Report saved", "ok");
+      document.getElementById("edit-modal").style.display = "none";
+      load();
+    } catch (e) { toast("Save failed: " + e.message, "hot"); }
+  });
+
+  document.getElementById("edit-export-btn").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    document.getElementById("edit-export-menu").classList.toggle("open");
+  });
+
+  document.addEventListener("DOMContentLoaded", load);
+})();
+</script>
+</body>
+</html>

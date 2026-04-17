@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: sshai-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - cluster.routing.allocation.disk.threshold_enabled=true
+      - cluster.routing.allocation.disk.watermark.low=85%
+      - cluster.routing.allocation.disk.watermark.high=90%
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - sshai_es_data:/usr/share/elasticsearch/data
+    networks:
+      - sshai-net
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.12.0
+    container_name: sshai-logstash
+    environment:
+      - "LS_JAVA_OPTS=-Xms256m -Xmx512m"
+      - pipeline.batch.size=50
+      - pipeline.batch.delay=100
+    volumes:
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline
+      - /opt/ssh-ai/logs:/var/log/ssh-ai
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - sshai-net
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.12.0
+    container_name: sshai-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - NODE_OPTIONS=--max-old-space-size=512
+      - server.basePath=/kibana
+      - server.rewriteBasePath=true
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - sshai-net
+    deploy:
+      resources:
+        limits:
+          memory: 800M
+    restart: unless-stopped
+
+volumes:
+  sshai_es_data:
+    driver: local
+
+networks:
+  sshai-net:
+    driver: bridge

@@ -1,0 +1,21 @@
+[
+  "fail_count",
+  "unique_usernames",
+  "fail_rate",
+  "avg_time_between_events",
+  "min_time_between_events",
+  "invalid_user_count",
+  "unique_ports",
+  "max_retries_flag",
+  "event_density",
+  "username_entropy",
+  "has_accepted",
+  "pam_fail_count",
+  "disconnect_count",
+  "total_events",
+  "cumulative_fails",
+  "cumulative_fail_rate",
+  "time_since_first_event",
+  "fail_acceleration",
+  "session_count"
+]

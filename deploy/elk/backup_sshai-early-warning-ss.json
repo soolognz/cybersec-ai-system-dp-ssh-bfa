@@ -1,0 +1,49 @@
+{
+  "id": "sshai-early-warning-ss",
+  "type": "search",
+  "namespaces": [
+    "default"
+  ],
+  "migrationVersion": {
+    "search": "8.0.0"
+  },
+  "updated_at": "2026-04-14T03:37:51.249Z",
+  "created_at": "2026-04-14T03:37:51.249Z",
+  "version": "WzE0OTcwLDFd",
+  "attributes": {
+    "title": "Suspicious IPs — Early Warning Watch",
+    "description": "Hoạt động đăng nhập thất bại của IP đáng ngờ (chưa block). Mỗi fail đều được ghi realtime (L0_OBSERVE) để admin theo dõi.",
+    "hits": 0,
+    "columns": [
+      "ip",
+      "alert_level",
+      "decided_by",
+      "anomaly_score",
+      "trust_score",
+      "total_fails",
+      "features.avg_time_between_events",
+      "features.unique_ports",
+      "features.invalid_user_count"
+    ],
+    "sort": [
+      [
+        "@timestamp",
+        "desc"
+      ]
+    ],
+    "version": 1,
+    "kibanaSavedObjectMeta": {
+      "searchSourceJSON": "{\"query\": {\"query\": \"\", \"language\": \"kuery\"}, \"filter\": [{\"meta\": {\"alias\": null, \"disabled\": false, \"negate\": false, \"key\": \"action\", \"type\": \"phrase\", \"params\": {\"query\": \"MONITOR\"}, \"indexRefName\": \"kibanaSavedObjectMeta.searchSourceJSON.index\"}, \"query\": {\"match_phrase\": {\"action\": \"MONITOR\"}}}, {\"meta\": {\"alias\": null, \"disabled\": false, \"negate\": false, \"key\": \"alert_level\", \"type\": \"phrases\", \"params\": [\"OBSERVE\", \"WARNING\"], \"indexRefName\": \"kibanaSavedObjectMeta.searchSourceJSON.index\"}, \"query\": {\"bool\": {\"should\": [{\"match_phrase\": {\"alert_level\": \"OBSERVE\"}}, {\"match_phrase\": {\"alert_level\": \"WARNING\"}}], \"minimum_should_match\": 1}}}]}"
+    }
+  },
+  "references": [
+    {
+      "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+      "type": "index-pattern",
+      "id": "sshai-alerts-dv"
+    }
+  ],
+  "managed": false,
+  "coreMigrationVersion": "8.8.0",
+  "typeMigrationVersion": "8.0.0"
+}

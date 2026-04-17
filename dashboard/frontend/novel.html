@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Novel Contribution · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+<body data-route="/novel">
+
+<div id="app">
+  <div class="page">
+
+    <!-- 1. Page header -->
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Novel Contribution</h1>
+        <div class="sub">Early prediction with dynamic threshold — the core thesis contribution of the Sentinel SSH brute-force detection system.</div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-ghost" href="/">← Overview</a>
+        <button class="btn btn-primary" id="btn-replay-demo">Replay Demo</button>
+      </div>
+    </header>
+
+    <!-- 2. Novel highlight box -->
+    <section class="novel-showcase reveal reveal-2">
+      <div class="novel-header">
+        <div class="novel-title">
+          <span class="badge critical" style="margin-bottom: 12px"><span class="dot"></span>THESIS CONTRIBUTION</span>
+          <h2>Early Prediction of SSH Brute-Force Attacks via EWMA Dynamic Threshold</h2>
+          <p class="sub">This system introduces a novel five-layer decision engine that combines Isolation Forest anomaly scores with an EWMA control chart and graduated dynamic thresholds. Unlike static-rule systems such as Fail2Ban, the approach detects attack patterns before the traditional fail-count trigger fires, achieving a median detection lead time of 8.75 minutes over conventional methods.</p>
+        </div>
+        <div class="novel-tag"><span class="dot"></span>Novel</div>
+      </div>
+
+      <div class="kpi-grid" style="margin-top: var(--sp-4)">
+        <div class="kpi kpi-hot">
+          <div class="kpi-label"><span class="dot"></span>MTTD</div>
+          <div class="kpi-value" id="novel-kpi-mttd">4.6 min</div>
+          <div class="kpi-meta">Median detection time</div>
+        </div>
+        <div class="kpi kpi-warn">
+          <div class="kpi-label"><span class="dot"></span>Lead Time</div>
+          <div class="kpi-value" id="novel-kpi-lead">8.75 min</div>
+          <div class="kpi-meta">Advantage over static</div>
+        </div>
+        <div class="kpi kpi-cold">
+          <div class="kpi-label"><span class="dot"></span>Detection Rate</div>
+          <div class="kpi-value" id="novel-kpi-detection">95.4%</div>
+          <div class="kpi-meta">True positive rate</div>
+        </div>
+        <div class="kpi kpi-neutral">
+          <div class="kpi-label"><span class="dot"></span>Early Warning Rate</div>
+          <div class="kpi-value" id="novel-kpi-early">52.9%</div>
+          <div class="kpi-meta">Detected before onset</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. EWMA Control Chart panel -->
+    <section class="panel reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>EWMA Score Progression — Attack Episode Replay</div>
+        <div class="meta dim">Demonstrates early crossing of dynamic threshold BEFORE attack onset</div>
+      </div>
+      <div class="panel-body">
+        <div id="chart-novel-ewma" class="chart-box tall"></div>
+      </div>
+    </section>
+
+    <!-- 4. Two-column grid: Decision Flow + Trust Lifecycle -->
+    <section class="grid-2-1 reveal reveal-4" style="margin-top: var(--sp-5)">
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>5-Layer Decision Flow</div>
+          <div class="meta dim">Graduated escalation from normal to critical</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-decision-flow" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent cold"></span>Trust Score Lifecycle</div>
+          <div class="meta dim">Decay and recovery over attack episodes</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-trust-lifecycle" class="chart-box"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 5. Dynamic Threshold Explorer -->
+    <section class="panel reveal reveal-5" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Graduated Dynamic Threshold</div>
+        <div class="meta dim">Threshold adapts based on cumulative fails × trust score × EWMA pressure</div>
+      </div>
+      <div class="panel-body">
+        <div id="chart-threshold-explorer" class="chart-box tall"></div>
+      </div>
+    </section>
+
+    <!-- 6. Detection Latency Analysis -->
+    <section class="panel reveal reveal-6" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Detection Latency Analysis</div>
+        <div class="meta dim">Time from first failed login to system alert</div>
+      </div>
+      <div class="panel-body">
+        <div class="grid-2" style="gap: var(--sp-5)">
+
+          <div>
+            <h3 style="font-family: var(--font-mono); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--amber-300); margin-bottom: var(--sp-3);">
+              <span class="badge warning"><span class="dot"></span>WARNING</span> Latency
+            </h3>
+            <table class="dt zebra" id="tbl-latency-warning">
+              <thead>
+                <tr>
+                  <th>Statistic</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Mean</td><td class="mono" id="lat-warn-mean">—</td></tr>
+                <tr><td>Median</td><td class="mono" id="lat-warn-median">—</td></tr>
+                <tr><td>P25</td><td class="mono" id="lat-warn-p25">—</td></tr>
+                <tr><td>P75</td><td class="mono" id="lat-warn-p75">—</td></tr>
+                <tr><td>P95</td><td class="mono" id="lat-warn-p95">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <h3 style="font-family: var(--font-mono); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--red-300); margin-bottom: var(--sp-3);">
+              <span class="badge critical"><span class="dot"></span>CRITICAL</span> Latency
+            </h3>
+            <table class="dt zebra" id="tbl-latency-critical">
+              <thead>
+                <tr>
+                  <th>Statistic</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Mean</td><td class="mono" id="lat-crit-mean">—</td></tr>
+                <tr><td>Median</td><td class="mono" id="lat-crit-median">—</td></tr>
+                <tr><td>P25</td><td class="mono" id="lat-crit-p25">—</td></tr>
+                <tr><td>P75</td><td class="mono" id="lat-crit-p75">—</td></tr>
+                <tr><td>P95</td><td class="mono" id="lat-crit-p95">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Comparison Table -->
+    <section class="panel reveal reveal-6" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Method Comparison</div>
+        <div class="meta dim">This system vs established baselines</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="tbl-comparison">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Detection Mechanism</th>
+              <th>MTTD</th>
+              <th>Detection Rate</th>
+              <th>Early Warning</th>
+              <th>Adaptive</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-highlight">
+              <td><strong>This System</strong></td>
+              <td>IF + EWMA + dynamic threshold</td>
+              <td class="mono" id="cmp-this-mttd">4.6 min</td>
+              <td class="mono" id="cmp-this-dr">95.4%</td>
+              <td class="mono" id="cmp-this-ew">52.9%</td>
+              <td><span class="badge ok"><span class="dot"></span>Yes</span></td>
+            </tr>
+            <tr>
+              <td>Fail2Ban</td>
+              <td>Static fail count + ban timer</td>
+              <td class="mono" id="cmp-f2b-mttd">13.35 min</td>
+              <td class="mono" id="cmp-f2b-dr">78.2%</td>
+              <td class="mono" id="cmp-f2b-ew">0%</td>
+              <td><span class="badge muted"><span class="dot"></span>No</span></td>
+            </tr>
+            <tr>
+              <td>Static Threshold</td>
+              <td>Fixed anomaly score cutoff</td>
+              <td class="mono" id="cmp-static-mttd">9.8 min</td>
+              <td class="mono" id="cmp-static-dr">84.1%</td>
+              <td class="mono" id="cmp-static-ew">12.3%</td>
+              <td><span class="badge muted"><span class="dot"></span>No</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/charts.js"></script>
+<script src="/assets/js/page-novel.js"></script>
+</body>
+</html>

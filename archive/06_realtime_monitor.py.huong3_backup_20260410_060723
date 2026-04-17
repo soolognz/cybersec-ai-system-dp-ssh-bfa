@@ -1,0 +1,1015 @@
+#!/usr/bin/env python3
+"""
+Step 6: Real-time SSH Log Monitor with AI Detection.
+
+Monitors SSH auth logs in real-time and uses Isolation Forest
+with dynamic EWMA threshold for early brute-force detection.
+
+Features:
+- Real-time log file tailing (like tail -f)
+- Supports both ISO 8601 and traditional syslog timestamp formats
+- IP-based feature aggregation in sliding time windows
+- EWMA-based dynamic threshold for early warning
+- Alert generation (console + JSONL files)
+- Fail2Ban integration
+- Elasticsearch/Logstash-compatible output
+
+Usage:
+  # Real-time monitoring:
+  sudo python3 06_realtime_monitor.py --mode realtime --logfile /var/log/auth.log
+
+  # Batch processing (for testing):
+  python3 06_realtime_monitor.py --mode batch --logfile honeypot_auth.log
+"""
+
+import re
+import time
+import os
+import sys
+import json
+import signal
+import logging
+import subprocess
+from datetime import datetime, timedelta
+from collections import defaultdict
+import numpy as np
+import pandas as pd
+import joblib
+import urllib.request
+import urllib.error
+
+BASE_DIR = "/opt/ssh-ai"
+# IP Whitelist - nhung IP nay se KHONG bi block
+WHITELIST_IPS = {"<YOUR_ADMIN_IP>"}
+
+# =============================================================================
+# Adaptive Trust Score Configuration
+# =============================================================================
+TRUST_GAIN_PER_LOGIN = 0.25       # Moi lan login thanh cong +0.25 trust
+TRUST_MAX = 1.0                   # Trust toi da = 1.0
+TRUST_DECAY_RATE = 0.05           # Giam 0.05 trust moi 10 phut khong hoat dong
+TRUST_DECAY_INTERVAL = 600        # 10 phut (giay)
+TRUST_THRESHOLD_MULTIPLIER = 2.5  # IP trusted: nguong block x2.5 (kho bi block hon)
+TRUST_RESET_FAIL_COUNT = 5        # Fail 5 lan lien tiep -> reset trust ve 0
+TRUST_LOSS_PER_FAIL = 0.15        # Moi lan fail -0.15 trust (giam dan, khong reset dot ngot)
+
+# =============================================================================
+# Anti False-Positive Configuration
+# =============================================================================
+MIN_FAILS_TO_BLOCK = 5            # Phai co it nhat 5 lan fail moi duoc BLOCK
+MIN_FAILS_TO_WARN = 2             # Phai co it nhat 2 lan fail moi WARNING
+MIN_EVENTS_FOR_EWMA_CRITICAL = 5  # EWMA critical can it nhat 5 events (khong phai 3)
+HARD_BLOCK_FAILS = 7             # Fail >= 7 lan -> BLOCK bat buoc (khong can score)
+
+# =============================================================================
+# Graduated Dynamic Threshold (nguong dong thich nghi theo so lan fail)
+# =============================================================================
+# Nguong BLOCK se DONG dich chuyen tu khat khe -> noi long khi so fail tang.
+# Cong thuc: effective_threshold = attack_threshold + cumulative_fails * THRESHOLD_STEP_PER_FAIL
+# Vi du: attack_threshold = -0.0812
+#   0 fails: threshold = -0.0812 (rat khat khe, chi attacker nang moi bi)
+#   5 fails: threshold = -0.0812 + 5*0.01 = -0.0312 (vua phai)
+#   7 fails: threshold = -0.0812 + 7*0.01 = -0.0112 (de bi block hon)
+#  10 fails: threshold = -0.0812 + 10*0.01 = +0.0188 (gan nhu bat buoc block)
+# => Cang fail nhieu, nguong cang noi long -> attacker KHONG the tron
+# => Nguoi dung binh thuong (1-4 fails) van duoc bao ve vi nguong con rat khat khe
+THRESHOLD_STEP_PER_FAIL = 0.01    # Moi lan fail, nguong tang 0.01 (noi long hon)
+
+# === EWMA DYNAMIC THRESHOLD ===
+# Weight cho EWMA adjustment: cao hon = EWMA anh huong nhieu hon den nguong
+# Cong thuc: ewma_adjustment = max(0, (score_mean - ewma) * EWMA_DYNAMIC_WEIGHT)
+# Khi IP co EWMA thap hon score_mean (nghi ngo) -> nguong noi long -> de block hon
+EWMA_DYNAMIC_WEIGHT = 0.15
+
+with open(os.path.join(BASE_DIR, 'data', 'feature_cols.json'), 'r') as f:
+    FEATURE_COLS = json.load(f)
+
+with open(os.path.join(BASE_DIR, 'models', 'dynamic_threshold_config.json'), 'r') as f:
+    DT_CONFIG = json.load(f)
+
+# Setup logging
+os.makedirs(os.path.join(BASE_DIR, 'logs'), exist_ok=True)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    handlers=[
+        logging.FileHandler(os.path.join(BASE_DIR, 'logs', 'realtime_monitor.log')),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger('ssh_monitor')
+
+# =============================================================================
+# Log parsing patterns
+# =============================================================================
+# ISO 8601 format: 2026-03-22T00:00:06.847961+00:00 hostname sshd[PID]: msg
+SSHD_ISO_PATTERN = re.compile(
+    r'^(\d{4}-\d{2}-\d{2}T\S+)\s+(\S+)\s+sshd\[(\d+)\]:\s+(.+)$'
+)
+# Traditional syslog: Mar 22 00:00:06 hostname sshd[PID]: msg
+SSHD_SYSLOG_PATTERN = re.compile(
+    r'^(\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(\S+)\s+sshd\[(\d+)\]:\s+(.+)$'
+)
+
+# Event patterns (same as 01_parse_and_label.py for consistency)
+ACCEPTED_PATTERN = re.compile(r'Accepted (\S+) for (\S+) from (\S+) port (\d+)')
+REPEATED_PATTERN = re.compile(r'message repeated (\d+) times:.*Failed password for (?:invalid user )?(\S+) from (\S+) port (\d+)')
+FAILED_PATTERN = re.compile(r'Failed password for (?:invalid user )?(\S+) from (\S+) port (\d+)')
+INVALID_USER_PATTERN = re.compile(r'Invalid user (\S+) from (\S+) port (\d+)')
+DISCONNECT_PATTERN = re.compile(
+    r'(?:Disconnected|Connection closed|Connection reset) (?:from|by) '
+    r'(?:(?:invalid user |authenticating user )(\S+) )?'
+    r'(\d+\.\d+\.\d+\.\d+) port (\d+)'
+)
+PAM_FAIL_PATTERN = re.compile(r'pam_unix\(sshd:auth\): authentication failure.*rhost=(\S+)')
+MAX_RETRIES_PATTERN = re.compile(r'PAM service\(sshd\) ignoring max retries')
+CONNECTION_FROM_PATTERN = re.compile(r'Connection from (\S+) port (\d+)')
+
+
+class RealTimeSSHMonitor:
+    """Real-time SSH brute-force detection with EWMA early warning."""
+
+    def __init__(self, log_file='/var/log/auth.log', time_window_minutes=2):
+        self.log_file = log_file
+        self.time_window = timedelta(minutes=time_window_minutes)
+        self.time_window_minutes = time_window_minutes
+
+        # Load model and scaler
+        self.model = joblib.load(os.path.join(BASE_DIR, 'models', 'isolation_forest_model.pkl'))
+        self.scaler = joblib.load(os.path.join(BASE_DIR, 'models', 'scaler.pkl'))
+
+        # Dynamic threshold config
+        self.alpha = DT_CONFIG['alpha']
+        self.warning_threshold = DT_CONFIG['warning_threshold']
+        self.attack_threshold = DT_CONFIG['attack_threshold']
+        self.score_mean = DT_CONFIG.get('score_mean', 0.234)
+        self.score_std = DT_CONFIG.get('score_std', 0.081)
+
+        # Per-IP state
+        self.ip_events = defaultdict(list)
+        self.ip_ewma = {}
+        self.ip_alert_cooldown = {}
+        self.blocked_ips = set()
+
+        # Adaptive Trust Score per IP
+        self.ip_trust = {}             # ip -> trust score (0.0 ~ 1.0)
+        self.ip_last_accepted = {}     # ip -> timestamp of last successful login
+        self.ip_consecutive_fails = defaultdict(int)  # ip -> so lan fail lien tiep
+
+        # Cumulative counters per IP (tong tu luc monitor bat dau)
+        self.ip_total_fails = defaultdict(int)      # tong so lan failed password
+        self.ip_total_events = defaultdict(int)      # tong so events SSH
+        self.ip_total_accepted = defaultdict(int)    # tong so login thanh cong
+        self.ip_first_seen = {}                      # ip -> timestamp first seen
+        self.ip_all_ports = defaultdict(set)         # ip -> set of all ports ever used
+
+        # Statistics
+        self.stats = {
+            'total_events': 0,
+            'normal_count': 0,
+            'warning_count': 0,
+            'attack_count': 0,
+            'start_time': datetime.now(),
+        }
+
+        # Output files
+        self.alert_file = os.path.join(BASE_DIR, 'logs', 'alerts.jsonl')
+        self.es_output_file = os.path.join(BASE_DIR, 'logs', 'es_events.jsonl')
+        self.state_file = os.path.join(BASE_DIR, 'logs', 'monitor_state.json')
+
+        # Load persistent state (survives restart)
+        self._load_state()
+
+        logger.info(f"SSH Monitor initialized. Watching: {self.log_file}")
+        logger.info(f"Model: Isolation Forest | alpha={self.alpha}")
+        logger.info(f"Warning threshold: {self.warning_threshold:.4f}")
+        logger.info(f"Attack threshold:  {self.attack_threshold:.4f}")
+        logger.info(f"Adaptive Trust: gain={TRUST_GAIN_PER_LOGIN}, decay={TRUST_DECAY_RATE}/{TRUST_DECAY_INTERVAL}s, multiplier={TRUST_THRESHOLD_MULTIPLIER}x")
+
+    def _load_state(self):
+        """Load persistent IP state from disk (survives restart)."""
+        if not os.path.exists(self.state_file):
+            logger.info("No previous state found, starting fresh.")
+            return
+        try:
+            with open(self.state_file, 'r') as f:
+                state = json.load(f)
+            for ip, data in state.items():
+                self.ip_total_fails[ip] = data.get('total_fails', 0)
+                self.ip_total_events[ip] = data.get('total_events', 0)
+                self.ip_total_accepted[ip] = data.get('total_accepted', 0)
+                self.ip_trust[ip] = data.get('trust', 0.0)
+                self.ip_consecutive_fails[ip] = data.get('consecutive_fails', 0)
+                self.ip_ewma[ip] = data.get('ewma', 0.0)
+                if data.get('first_seen'):
+                    self.ip_first_seen[ip] = datetime.fromisoformat(data['first_seen'])
+                if data.get('all_ports'):
+                    self.ip_all_ports[ip] = set(data['all_ports'])
+                if data.get('last_accepted'):
+                    self.ip_last_accepted[ip] = datetime.fromisoformat(data['last_accepted'])
+            logger.info(f"Loaded state for {len(state)} IPs from {self.state_file}")
+        except Exception as e:
+            logger.warning(f"Failed to load state: {e}, starting fresh.")
+
+    def _save_state(self):
+        """Save persistent IP state to disk."""
+        all_ips = set()
+        all_ips.update(self.ip_total_fails.keys())
+        all_ips.update(self.ip_total_events.keys())
+        all_ips.update(self.ip_trust.keys())
+        all_ips.update(self.ip_ewma.keys())
+        all_ips.update(self.ip_first_seen.keys())
+
+        state = {}
+        for ip in all_ips:
+            state[ip] = {
+                'total_fails': self.ip_total_fails.get(ip, 0),
+                'total_events': self.ip_total_events.get(ip, 0),
+                'total_accepted': self.ip_total_accepted.get(ip, 0),
+                'trust': self.ip_trust.get(ip, 0.0),
+                'consecutive_fails': self.ip_consecutive_fails.get(ip, 0),
+                'ewma': self.ip_ewma.get(ip, 0.0),
+                'first_seen': self.ip_first_seen[ip].isoformat() if ip in self.ip_first_seen else None,
+                'all_ports': list(self.ip_all_ports.get(ip, set())),
+                'last_accepted': self.ip_last_accepted[ip].isoformat() if ip in self.ip_last_accepted else None,
+            }
+        try:
+            with open(self.state_file, 'w') as f:
+                json.dump(state, f)
+        except Exception as e:
+            logger.warning(f"Failed to save state: {e}")
+
+    def parse_log_line(self, line):
+        """Parse a single log line. Returns event dict, list of dicts, or None."""
+        line = line.strip()
+        if not line:
+            return None
+
+        # Try ISO format first, then syslog
+        m = SSHD_ISO_PATTERN.match(line)
+        if not m:
+            m = SSHD_SYSLOG_PATTERN.match(line)
+        if not m:
+            return None
+
+        timestamp_str, hostname, pid, message = m.groups()
+        try:
+            timestamp = pd.to_datetime(timestamp_str)
+        except Exception:
+            return None
+
+        base = {
+            'timestamp': timestamp,
+            'hostname': hostname,
+            'pid': int(pid),
+        }
+
+        # 1. Accepted
+        am = ACCEPTED_PATTERN.search(message)
+        if am:
+            return {**base, 'event_type': 'accepted', 'username': am.group(2),
+                    'ip': am.group(3), 'port': int(am.group(4)),
+                    'invalid_user': False}
+
+        # 2. Repeated messages (BEFORE Failed)
+        rm = REPEATED_PATTERN.search(message)
+        if rm:
+            events = []
+            for _ in range(int(rm.group(1))):
+                events.append({**base, 'event_type': 'failed',
+                               'username': rm.group(2), 'ip': rm.group(3),
+                               'port': int(rm.group(4)),
+                               'invalid_user': 'invalid user' in message})
+            return events
+
+        # 3. Failed password
+        fm = FAILED_PATTERN.search(message)
+        if fm:
+            return {**base, 'event_type': 'failed', 'username': fm.group(1),
+                    'ip': fm.group(2), 'port': int(fm.group(3)),
+                    'invalid_user': 'invalid user' in message}
+
+        # 4. Invalid user
+        iu = INVALID_USER_PATTERN.search(message)
+        if iu:
+            return {**base, 'event_type': 'invalid_user', 'username': iu.group(1),
+                    'ip': iu.group(2), 'port': int(iu.group(3)),
+                    'invalid_user': True}
+
+        # 5. Disconnect
+        dm = DISCONNECT_PATTERN.search(message)
+        if dm:
+            return {**base, 'event_type': 'disconnect',
+                    'username': dm.group(1) or '', 'ip': dm.group(2),
+                    'port': int(dm.group(3)), 'invalid_user': False}
+
+        # 6. Connection from
+        cm = CONNECTION_FROM_PATTERN.search(message)
+        if cm:
+            return {**base, 'event_type': 'connection', 'ip': cm.group(1),
+                    'port': int(cm.group(2)), 'username': '', 'invalid_user': False}
+
+        # 7. PAM auth failure
+        pm = PAM_FAIL_PATTERN.search(message)
+        if pm:
+            user_m = re.search(r'user=(\S+)', message)
+            return {**base, 'event_type': 'pam_auth_failure', 'ip': pm.group(1),
+                    'username': user_m.group(1) if user_m else '',
+                    'invalid_user': False}
+
+        # 8. Max retries
+        if MAX_RETRIES_PATTERN.search(message):
+            return {**base, 'event_type': 'max_retries',
+                    'ip': '', 'username': '', 'invalid_user': False}
+
+        return None
+
+    def compute_features_for_ip(self, ip):
+        """
+        Compute 19 features matching FEATURE_COLS exactly.
+        Original 14 (per-window) + 5 cumulative (cross-window).
+        """
+        events = self.ip_events[ip]
+        if not events:
+            return None
+
+        now = events[-1]['timestamp']
+        window_start = now - self.time_window
+        window_events = [e for e in events if e['timestamp'] >= window_start]
+
+        if not window_events:
+            return None
+
+        total = len(window_events)
+
+        # --- Original 14 per-window features ---
+        # 1. fail_count
+        fail_count = sum(1 for e in window_events if e.get('event_type') == 'failed')
+
+        # 2. unique_usernames
+        usernames = [e.get('username', '') for e in window_events if e.get('username')]
+        unique_usernames = len(set(usernames))
+
+        # 3. fail_rate
+        fail_rate = fail_count / total if total > 0 else 0
+
+        # 4,5. avg/min time between events
+        timestamps = [e['timestamp'] for e in window_events]
+        if len(timestamps) > 1:
+            diffs = [(timestamps[i+1] - timestamps[i]).total_seconds()
+                     for i in range(len(timestamps)-1)]
+            avg_time = np.mean(diffs)
+            min_time = min(diffs)
+        else:
+            avg_time = self.time_window_minutes * 60
+            min_time = self.time_window_minutes * 60
+
+        # 6. invalid_user_count
+        invalid_user_count = sum(1 for e in window_events if e.get('invalid_user', False))
+
+        # 7. unique_ports
+        ports = [e.get('port') for e in window_events if e.get('port')]
+        unique_ports = len(set(ports))
+
+        # 8. max_retries_flag
+        max_retries_flag = 1 if any(e.get('event_type') == 'max_retries'
+                                     for e in window_events) else 0
+
+        # 9. event_density (events per minute)
+        duration = (timestamps[-1] - timestamps[0]).total_seconds()
+        if duration > 0:
+            event_density = total / (duration / 60)
+        else:
+            event_density = float(total) * 60.0
+
+        # 10. username_entropy
+        if unique_usernames > 1:
+            from collections import Counter
+            counts = Counter(usernames)
+            total_names = sum(counts.values())
+            entropy = -sum((c/total_names) * np.log2(c/total_names + 1e-10)
+                           for c in counts.values())
+        else:
+            entropy = 0.0
+
+        # 11. has_accepted
+        has_accepted = 1 if any(e.get('event_type') == 'accepted'
+                                for e in window_events) else 0
+
+        # 12. pam_fail_count
+        pam_fail_count = sum(1 for e in window_events
+                             if e.get('event_type') == 'pam_auth_failure')
+
+        # 13. disconnect_count
+        disconnect_count = sum(1 for e in window_events
+                               if e.get('event_type') == 'disconnect')
+
+        # 14. total_events = total (already computed)
+
+        # --- 5 cumulative features (cross-window) ---
+        # 15. cumulative_fails
+        cumulative_fails = self.ip_total_fails.get(ip, 0)
+
+        # 16. cumulative_fail_rate
+        total_events_ever = self.ip_total_events.get(ip, 1)
+        cumulative_fail_rate = cumulative_fails / total_events_ever if total_events_ever > 0 else 0
+
+        # 17. time_since_first_event (seconds)
+        first_seen = self.ip_first_seen.get(ip, now)
+        time_since_first = (now - first_seen).total_seconds()
+
+        # 18. fail_acceleration (fails per minute over entire history)
+        if time_since_first > 0:
+            fail_acceleration = cumulative_fails / (time_since_first / 60)
+        else:
+            fail_acceleration = float(cumulative_fails) * 60.0
+
+        # 19. session_count (unique ports ever seen = unique SSH sessions)
+        session_count = len(self.ip_all_ports.get(ip, set()))
+
+        # Return in EXACT order matching FEATURE_COLS
+        return np.array([
+            fail_count, unique_usernames, fail_rate, avg_time, min_time,
+            invalid_user_count, unique_ports, max_retries_flag, event_density,
+            entropy, has_accepted, pam_fail_count, disconnect_count, total,
+            cumulative_fails, cumulative_fail_rate, time_since_first,
+            fail_acceleration, session_count
+        ])
+
+    def update_trust(self, ip, event):
+        """Adaptive Trust Score - cap nhat trust dua tren hanh vi dang nhap.
+
+        - Login thanh cong: tang trust, reset consecutive fails
+        - Login that bai: tang consecutive fails, reset trust neu fail >= N lan
+        - Trust tu giam theo thoi gian (decay) neu khong co login thanh cong
+        """
+        now = event['timestamp']
+        event_type = event.get('event_type', '')
+
+        if event_type == 'accepted':
+            # Login thanh cong -> tang trust
+            old_trust = self.ip_trust.get(ip, 0.0)
+            new_trust = min(old_trust + TRUST_GAIN_PER_LOGIN, TRUST_MAX)
+            self.ip_trust[ip] = new_trust
+            self.ip_last_accepted[ip] = now
+            self.ip_consecutive_fails[ip] = 0  # Reset fail streak
+            # KHONG reset total_fails - giu lich su that bai
+
+            # Reset EWMA ve trung tinh khi login thanh cong
+            if ip in self.ip_ewma and self.ip_ewma[ip] < 0:
+                self.ip_ewma[ip] = 0.0
+
+            if new_trust != old_trust:
+                logger.info(
+                    f"[TRUST] IP {ip} login OK -> trust {old_trust:.2f} -> {new_trust:.2f}"
+                )
+
+        elif event_type == 'failed':
+            # Login that bai -> tang fail streak
+            self.ip_consecutive_fails[ip] += 1
+            fails = self.ip_consecutive_fails[ip]
+
+            # Giam trust DAN DAN moi lan fail (khong doi 5 lan moi reset)
+            old_trust = self.ip_trust.get(ip, 0.0)
+            if old_trust > 0:
+                new_trust = max(0.0, old_trust - TRUST_LOSS_PER_FAIL)
+                self.ip_trust[ip] = new_trust
+                logger.info(
+                    f"[TRUST] IP {ip} failed ({fails}x) -> trust {old_trust:.2f} -> {new_trust:.2f}"
+                )
+
+            # Fail >= 5 lan lien tiep -> force reset trust ve 0
+            if fails >= TRUST_RESET_FAIL_COUNT and self.ip_trust.get(ip, 0) > 0:
+                old_trust = self.ip_trust[ip]
+                self.ip_trust[ip] = 0.0
+                logger.warning(
+                    f"[TRUST] IP {ip} failed {fails}x lien tiep -> "
+                    f"RESET trust {old_trust:.2f} -> 0.00 (nghi bi compromise)"
+                )
+
+        # Trust decay theo thoi gian
+        if ip in self.ip_trust and ip in self.ip_last_accepted:
+            elapsed = (now - self.ip_last_accepted[ip]).total_seconds()
+            decay_steps = int(elapsed / TRUST_DECAY_INTERVAL)
+            if decay_steps > 0:
+                decayed = max(0.0, self.ip_trust[ip] - TRUST_DECAY_RATE * decay_steps)
+                if decayed != self.ip_trust[ip]:
+                    self.ip_trust[ip] = decayed
+
+    def get_trust_adjusted_thresholds(self, ip):
+        """Tra ve nguong da dieu chinh theo trust score.
+
+        IP co trust cao -> nguong kho hon (can score am hon moi bi block).
+        IP khong co trust -> nguong goc (khong thay doi).
+        """
+        trust = self.ip_trust.get(ip, 0.0)
+        if trust <= 0:
+            return self.attack_threshold, self.warning_threshold
+
+        # Noi suy: trust 0 -> nguong goc, trust 1.0 -> nguong x multiplier
+        factor = 1.0 + trust * (TRUST_THRESHOLD_MULTIPLIER - 1.0)
+        adj_attack = self.attack_threshold * factor
+        adj_warning = self.warning_threshold * factor
+        return adj_attack, adj_warning
+
+    def get_graduated_threshold(self, ip):
+        """EWMA Dynamic Threshold - nguong DONG thich nghi da chieu.
+
+        Nguong block thay doi dua tren 4 yeu to dong:
+        1. Cumulative fails: cang fail nhieu -> nguong cang noi long
+        2. Trust score: IP trusted -> nguong khat khe hon
+        3. EWMA Dynamic Adjustment: IP co EWMA thap (nghi ngo lau dai)
+           -> nguong noi long THEM -> de block hon
+           Cong thuc: ewma_adj = max(0, (score_mean - ewma) * weight)
+
+        Tong: eff_threshold = (base + fails*STEP) * trust_factor + ewma_adjustment
+
+        Day la "dynamic threshold" thuc su vi nguong THAY DOI theo:
+        - Hanh vi tich luy (fails)
+        - Lich su tin cay (trust)
+        - XU HUONG anomaly score (EWMA) - nguong THICH UNG theo tung IP
+        """
+        cumulative_fails = self.ip_total_fails.get(ip, 0)
+        trust = self.ip_trust.get(ip, 0.0)
+
+        # 1. Graduated by fails: nguong dich chuyen tu khat khe -> noi long
+        base_threshold = self.attack_threshold + cumulative_fails * THRESHOLD_STEP_PER_FAIL
+
+        # 2. Trust factor: IP co trust cao -> nguong khat khe hon (nhan voi so am -> am hon)
+        trust_factor = 1.0 + trust * (TRUST_THRESHOLD_MULTIPLIER - 1.0)
+        if base_threshold < 0:
+            graduated_threshold = base_threshold * trust_factor
+        else:
+            graduated_threshold = base_threshold
+
+        # 3. EWMA Dynamic Adjustment (THE DYNAMIC PART)
+        # EWMA theo doi xu huong anomaly score cua tung IP
+        # Neu EWMA thap hon score_mean -> IP co xu huong bat thuong keo dai
+        # -> Tang nguong (lam cho de trigger hon) = nguong THICH UNG theo IP
+        ewma = self.ip_ewma.get(ip, self.score_mean)
+        ewma_deviation = max(0, self.score_mean - ewma)
+        ewma_adjustment = ewma_deviation * EWMA_DYNAMIC_WEIGHT
+
+        eff_threshold = graduated_threshold + ewma_adjustment
+
+        if ewma_adjustment > 0.001:
+            logger.debug(
+                f"[EWMA-DYNAMIC] IP {ip}: graduated={graduated_threshold:.4f}, "
+                f"ewma={ewma:.4f}, ewma_adj=+{ewma_adjustment:.4f}, "
+                f"eff_threshold={eff_threshold:.4f}"
+            )
+
+        return eff_threshold
+
+    def predict(self, features, ip):
+        """IF-driven prediction voi EWMA Dynamic Threshold.
+
+        EWMA Dynamic Threshold: nguong THAY DOI theo hanh vi tung IP
+        - Nguong = graduated_base + ewma_adjustment
+        - ewma_adjustment = max(0, (score_mean - ewma) × weight)
+        - IP moi: EWMA ≈ score_mean → adjustment = 0 → nguong nghiem ngat
+        - IP nghi ngo: EWMA giam → adjustment tang → nguong noi long → de block
+
+        LOGIC 5 LAYERS:
+        1. fails < 2: NORMAL (chua du du lieu)
+        2. fails >= HARD_BLOCK: BLOCK bat buoc (safety net)
+        3. IF score < attack_threshold + fails >= 3: BLOCK SOM (IF quyet dinh)
+        4. score < eff_threshold (EWMA dynamic) + fails >= 5: BLOCK
+           (eff_threshold da bao gom EWMA adjustment → nguong THICH UNG)
+        5. score < eff_threshold + fails >= 2: WARNING
+        """
+        X = self.scaler.transform(features.reshape(1, -1))
+        score = float(self.model.decision_function(X)[0])
+
+        # Update EWMA (khoi tao tai score_mean de IP moi khong bi thien kien)
+        if ip not in self.ip_ewma:
+            # IP moi: EWMA = score_mean -> ewma_adjustment = 0 -> nguong nghiem ngat
+            # Chi sau nhieu event, EWMA moi dich chuyen -> nguong moi thay doi
+            self.ip_ewma[ip] = self.score_mean
+        self.ip_ewma[ip] = self.alpha * score + (1 - self.alpha) * self.ip_ewma[ip]
+
+        ewma = self.ip_ewma[ip]
+
+        cumulative_fails = self.ip_total_fails.get(ip, 0)
+        trust = self.ip_trust.get(ip, 0.0)
+
+        # EWMA Dynamic Threshold: nguong da bao gom ca EWMA adjustment
+        # Khong can eff_ewma_threshold rieng vi EWMA da anh huong len eff_threshold
+        eff_threshold = self.get_graduated_threshold(ip)
+        hard_block = int(HARD_BLOCK_FAILS * (1 + trust * (TRUST_THRESHOLD_MULTIPLIER - 1.0)))
+
+        if trust > 0:
+            logger.debug(
+                f"[DYNAMIC] IP {ip}: trust={trust:.2f}, fails={cumulative_fails}, "
+                f"eff_threshold={eff_threshold:.4f}"
+            )
+
+        # --- LAYER 1: Chua du du lieu ---
+        if cumulative_fails < MIN_FAILS_TO_WARN:
+            return 'normal', score, 'OK'
+
+        # --- LAYER 2: Hard block (safety net) ---
+        if cumulative_fails >= hard_block:
+            logger.warning(
+                f"[HARD_BLOCK] IP {ip}: {cumulative_fails} fails >= {hard_block} -> CRITICAL"
+            )
+            return 'attack', score, 'CRITICAL'
+
+        # --- LAYER 3: IF EARLY DETECTION (IF la nguoi quyet dinh) ---
+        # Neu IF cho score RAT BAT THUONG + it nhat 3 fails → BLOCK SOM
+        # Day la dong gop CHINH cua IF: phat hien attacker TRUOC 5 fails
+        if cumulative_fails >= 3 and score < self.attack_threshold:
+            logger.info(
+                f"[IF-EARLY] IP {ip}: score={score:.4f} < attack_threshold={self.attack_threshold:.4f} "
+                f"(fails={cumulative_fails}) -> CRITICAL (IF detected early!)"
+            )
+            return 'attack', score, 'CRITICAL'
+
+        # --- LAYER 4: EWMA Dynamic Threshold cho slow attacker ---
+        # eff_threshold da BAO GOM ewma_adjustment:
+        # - IP moi (EWMA ~ score_mean): adjustment = 0 -> nguong nghiem ngat
+        # - IP nghi ngo (EWMA thap): adjustment > 0 -> nguong NỚI LỎNG -> de block
+        # Day la DYNAMIC THRESHOLD thuc su: nguong THICH UNG theo tung IP
+        if cumulative_fails >= MIN_FAILS_TO_BLOCK:
+            if score < eff_threshold:
+                logger.info(
+                    f"[EWMA-DYNAMIC-BLOCK] IP {ip}: score={score:.4f} < eff_threshold={eff_threshold:.4f} "
+                    f"(fails={cumulative_fails}, ewma={ewma:.4f}) -> CRITICAL"
+                )
+                return 'attack', score, 'CRITICAL'
+
+        # --- LAYER 5: Warning ---
+        if cumulative_fails >= MIN_FAILS_TO_WARN and score < eff_threshold:
+            return 'warning', score, 'WARNING'
+        else:
+            return 'normal', score, 'OK'
+
+    def update_ip_summary(self, ip, alert_level, score, action):
+        """Update ssh-ai-ip-summary in ES immediately (realtime Tab 3)."""
+        try:
+            now_iso = datetime.now().isoformat()
+            fails = self.ip_total_fails.get(ip, 0)
+            events = self.ip_total_events.get(ip, 0)
+            trust = self.ip_trust.get(ip, 0.0)
+            script_body = json.dumps({
+                "scripted_upsert": True,
+                "script": {
+                    "source": (
+                        "ctx._source.ip = params.ip;"
+                        "ctx._source.failed_logins = params.fails;"
+                        "ctx._source.login_attempts = params.events;"
+                        "ctx._source.trust_score = params.trust;"
+                        "ctx._source.anomaly_score = params.score;"
+                        "ctx._source.last_seen = params.now;"
+                        "ctx._source.updated_at = params.now;"
+                        "if (ctx._source.first_seen == null) { ctx._source.first_seen = params.now; }"
+                        "if (ctx._source.alert_count == null) { ctx._source.alert_count = 0; }"
+                        "ctx._source.alert_count += 1;"
+                        "if (params.level.equals('CRITICAL')) {"
+                        "  if (ctx._source.critical_count == null) { ctx._source.critical_count = 0; }"
+                        "  ctx._source.critical_count += 1;"
+                        "}"
+                        "if (params.action.equals('BLOCK')) {"
+                        "  if (ctx._source.block_count == null) { ctx._source.block_count = 0; }"
+                        "  ctx._source.block_count += 1;"
+                        "}"
+                    ),
+                    "params": {
+                        "ip": ip, "fails": fails, "events": events,
+                        "trust": round(trust, 4), "score": round(score, 4),
+                        "now": now_iso, "level": alert_level, "action": action
+                    }
+                },
+                "upsert": {
+                    "ip": ip, "failed_logins": fails, "login_attempts": events,
+                    "trust_score": round(trust, 4), "anomaly_score": round(score, 4),
+                    "alert_count": 1,
+                    "critical_count": 1 if alert_level == "CRITICAL" else 0,
+                    "block_count": 1 if action == "BLOCK" else 0,
+                    "first_seen": now_iso, "last_seen": now_iso, "updated_at": now_iso,
+                    "country": "", "attempts_after_block": 0, "bytes_after_block": 0,
+                    "usernames": "-", "username_count": 0, "classification": "SUSPICIOUS"
+                }
+            }).encode()
+            req = urllib.request.Request(
+                "http://localhost:9200/ssh-ai-ip-summary/_update/" + ip,
+                data=script_body, method="POST",
+                headers={"Content-Type": "application/json"}
+            )
+            urllib.request.urlopen(req, timeout=3)
+        except Exception as e:
+            logger.debug("update_ip_summary error for %s: %s" % (ip, e))
+
+    def generate_alert(self, ip, label, score, alert_level, features_dict):
+        """Generate and log alert. Returns True if alert was generated."""
+        now = datetime.now()
+
+        # Cooldown: 30 seconds per IP per alert level
+        cooldown_key = f"{ip}_{alert_level}"
+        if cooldown_key in self.ip_alert_cooldown:
+            elapsed = (now - self.ip_alert_cooldown[cooldown_key]).total_seconds()
+            if elapsed < 30:
+                return False
+
+        self.ip_alert_cooldown[cooldown_key] = now
+
+        trust = self.ip_trust.get(ip, 0.0)
+        adj_attack, _ = self.get_trust_adjusted_thresholds(ip)
+
+        alert = {
+            'timestamp': now.isoformat(),
+            'ip': ip,
+            'alert_level': alert_level,
+            'label': label,
+            'anomaly_score': score,
+            'ewma_score': self.ip_ewma.get(ip, score),
+            'trust_score': trust,
+            'adjusted_threshold': adj_attack,
+            'total_fails': self.ip_total_fails.get(ip, 0),
+            'total_events': self.ip_total_events.get(ip, 0),
+            'total_accepted': self.ip_total_accepted.get(ip, 0),
+            'features': features_dict,
+            'action': 'BLOCK' if label == 'attack' else 'MONITOR',
+        }
+
+        detect_time = now.strftime('%H:%M:%S')
+        ewma_val = self.ip_ewma.get(ip, score)
+
+        trust_str = f" | trust={trust:.2f}" if trust > 0 else ""
+        if label == 'warning':
+            logger.warning(
+                f"[{detect_time}] ** EARLY WARNING: IP {ip} | "
+                f"score={score:.4f} | ewma={ewma_val:.4f}{trust_str} | action=MONITOR"
+            )
+        elif label == 'attack':
+            logger.critical(
+                f"[{detect_time}] !! ATTACK DETECTED: IP {ip} | "
+                f"score={score:.4f} | ewma={ewma_val:.4f}{trust_str} | action=BLOCK"
+            )
+
+        # Append to JSONL files
+        with open(self.alert_file, 'a') as f:
+            f.write(json.dumps(alert) + '\n')
+
+        es_event = {
+            '@timestamp': now.isoformat(),
+            'source_ip': ip,
+            'alert_level': alert_level,
+            'detection_label': label,
+            'anomaly_score': score,
+            'ewma_score': self.ip_ewma.get(ip, score),
+            'trust_score': trust,
+            'total_fails': self.ip_total_fails.get(ip, 0),
+            'total_events': self.ip_total_events.get(ip, 0),
+            'total_accepted': self.ip_total_accepted.get(ip, 0),
+            'fail_count': features_dict.get('fail_count', 0),
+            'unique_usernames': features_dict.get('unique_usernames', 0),
+            'event_density': features_dict.get('event_density', 0),
+            'event_type': 'ssh_bruteforce_detection',
+        }
+        with open(self.es_output_file, 'a') as f:
+            f.write(json.dumps(es_event) + '\n')
+
+        # Realtime update Tab 3 summary
+        self.update_ip_summary(ip, alert_level, score, alert.get("action", "MONITOR"))
+        return True
+
+
+    def generate_login_event(self, ip, score, features_dict):
+        """Log accepted login (NORMAL) to alerts file for dashboard display."""
+        now = datetime.now()
+        cooldown_key = ip + '_NORMAL'
+        if cooldown_key in self.ip_alert_cooldown:
+            if (now - self.ip_alert_cooldown[cooldown_key]).total_seconds() < 60:
+                return False
+        self.ip_alert_cooldown[cooldown_key] = now
+        trust = self.ip_trust.get(ip, 0.0)
+        adj_attack, _ = self.get_trust_adjusted_thresholds(ip)
+        event = {
+            'timestamp': now.isoformat(),
+            'ip': ip,
+            'alert_level': 'NORMAL',
+            'label': 'normal',
+            'anomaly_score': score,
+            'ewma_score': self.ip_ewma.get(ip, score),
+            'trust_score': trust,
+            'adjusted_threshold': adj_attack,
+            'total_fails': self.ip_total_fails.get(ip, 0),
+            'total_events': self.ip_total_events.get(ip, 0),
+            'total_accepted': self.ip_total_accepted.get(ip, 0),
+            'features': features_dict,
+            'action': 'ACCEPT',
+        }
+        with open(self.alert_file, 'a') as fh:
+            fh.write(json.dumps(event) + chr(10))
+        logger.info(
+            '[NORMAL] IP %s login OK | trust=%.2f | score=%.4f' % (ip, trust, score)
+        )
+        return True
+
+    def trigger_fail2ban(self, ip):
+        """Trigger Fail2Ban to block an IP.
+        DRY_RUN = True: Chi hien thi thong bao, KHONG ban that.
+        Doi DRY_RUN = False de ban that.
+        """
+        # Skip whitelisted IPs
+        if ip in WHITELIST_IPS:
+            logger.info(f"IP {ip} nam trong whitelist - KHONG block")
+            return
+        DRY_RUN = False  # <<< DA BAT BAN THAT >>>
+
+        if ip in self.blocked_ips:
+            return
+
+        if DRY_RUN:
+            logger.warning(f"[DRY-RUN] SE CHAN IP: {ip} (khong ban that - che do mo phong)")
+            self.blocked_ips.add(ip)
+            return
+
+        logger.info(f"Requesting Fail2Ban to block IP: {ip}")
+        try:
+            subprocess.run(
+                ['sudo', 'fail2ban-client', 'set', 'sshd-ai', 'banip', ip],
+                timeout=5, capture_output=True
+            )
+            self.blocked_ips.add(ip)
+            logger.info(f"IP {ip} banned via Fail2Ban")
+        except Exception as e:
+            logger.error(f"Fail2Ban error for {ip}: {e}")
+            with open(os.path.join(BASE_DIR, 'logs', 'ban_list.txt'), 'a') as f:
+                f.write(f"{datetime.now().isoformat()} {ip}\n")
+            self.blocked_ips.add(ip)
+
+    def process_event(self, event):
+        """Process parsed event(s)."""
+        if isinstance(event, list):
+            for e in event:
+                self._process_single(e)
+        else:
+            self._process_single(event)
+
+    def _process_single(self, event):
+        """Process a single parsed event."""
+        if not event or 'ip' not in event or not event['ip']:
+            return
+
+        ip = event['ip']
+
+        # Skip already-blocked IPs
+        if ip in self.blocked_ips:
+            return
+
+        self.ip_events[ip].append(event)
+        self.stats['total_events'] += 1
+
+        # Cumulative counters
+        self.ip_total_events[ip] += 1
+        etype = event.get('event_type', '')
+        if etype == 'failed':
+            self.ip_total_fails[ip] += 1
+        elif etype == 'accepted':
+            self.ip_total_accepted[ip] += 1
+
+        # Track first_seen and all_ports for cumulative features
+        if ip not in self.ip_first_seen:
+            self.ip_first_seen[ip] = event['timestamp']
+        if event.get('port'):
+            self.ip_all_ports[ip].add(event['port'])
+
+        # Adaptive Trust Score: cap nhat trust truoc khi predict
+        self.update_trust(ip, event)
+
+        # Prune old events (memory management)
+        cutoff = event['timestamp'] - self.time_window * 2
+        self.ip_events[ip] = [e for e in self.ip_events[ip] if e['timestamp'] >= cutoff]
+
+        # Periodically clean up stale IPs (every 1000 events)
+        if self.stats['total_events'] % 1000 == 0:
+            self._cleanup_stale_ips(event['timestamp'])
+
+        # Compute features and predict
+        features = self.compute_features_for_ip(ip)
+        if features is None:
+            return
+
+        label, score, alert_level = self.predict(features, ip)
+
+        if label == 'normal':
+            self.stats['normal_count'] += 1
+            if etype == 'accepted':
+                features_dict = dict(zip(FEATURE_COLS, features.tolist()))
+                self.generate_login_event(ip, score, features_dict)
+        elif label == 'warning':
+            self.stats['warning_count'] += 1
+            features_dict = dict(zip(FEATURE_COLS, features.tolist()))
+            self.generate_alert(ip, label, score, alert_level, features_dict)
+        elif label == 'attack':
+            self.stats['attack_count'] += 1
+            features_dict = dict(zip(FEATURE_COLS, features.tolist()))
+            # Only generate 1 CRITICAL alert per IP, then block.
+            # After BLOCK, no more CRITICAL alerts (IP already neutralized).
+            if ip not in self.blocked_ips:
+                self.generate_alert(ip, label, score, alert_level, features_dict)
+                self.trigger_fail2ban(ip)
+            # IP da bi block -> khong tao them CRITICAL, chi log noi bo
+            else:
+                logger.debug(f'[SKIP-ALERT] IP {ip} already blocked, skipping CRITICAL alert')
+
+        # Save state periodically (on every alert event)
+        if label in ('warning', 'attack') or etype == 'accepted':
+            self._save_state()
+
+    def _cleanup_stale_ips(self, current_time):
+        """Remove IPs with no recent activity from memory."""
+        stale_cutoff = current_time - self.time_window * 5
+        stale_ips = [ip for ip, events in self.ip_events.items()
+                     if not events or events[-1]['timestamp'] < stale_cutoff]
+        for ip in stale_ips:
+            del self.ip_events[ip]
+            self.ip_ewma.pop(ip, None)
+            # Giu lai trust cho IP da login thanh cong (khong xoa)
+            self.ip_consecutive_fails.pop(ip, None)
+
+    def tail_file(self):
+        """Tail the log file and process new lines."""
+        logger.info(f"Starting real-time monitoring of {self.log_file}")
+        logger.info("Press Ctrl+C to stop.")
+
+        # Handle SIGTERM (systemctl stop) - save state before exit
+        def _sigterm_handler(signum, frame):
+            logger.info("Received SIGTERM, saving state...")
+            self._save_state()
+            self.print_stats()
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, _sigterm_handler)
+
+        try:
+            with open(self.log_file, 'r') as f:
+                f.seek(0, 2)  # Seek to end
+                while True:
+                    line = f.readline()
+                    if line:
+                        parsed = self.parse_log_line(line)
+                        if parsed:
+                            self.process_event(parsed)
+                    else:
+                        time.sleep(0.1)
+        except KeyboardInterrupt:
+            self._save_state()
+            self.print_stats()
+        except FileNotFoundError:
+            logger.error(f"Log file not found: {self.log_file}")
+            sys.exit(1)
+
+    def process_file(self, filepath):
+        """Process entire log file (batch mode for testing)."""
+        logger.info(f"Batch processing: {filepath}")
+        count = 0
+        with open(filepath, 'r') as f:
+            for line in f:
+                parsed = self.parse_log_line(line)
+                if parsed:
+                    self.process_event(parsed)
+                    count += 1
+                    if count % 10000 == 0:
+                        logger.info(f"  Processed {count} events...")
+        self.print_stats()
+
+    def print_stats(self):
+        """Print monitoring statistics."""
+        elapsed = (datetime.now() - self.stats['start_time']).total_seconds()
+        logger.info("\n" + "=" * 50)
+        logger.info("MONITORING STATISTICS")
+        logger.info("=" * 50)
+        logger.info(f"Runtime: {elapsed:.0f}s")
+        logger.info(f"Events processed: {self.stats['total_events']}")
+        logger.info(f"Normal: {self.stats['normal_count']}")
+        logger.info(f"Early warnings: {self.stats['warning_count']}")
+        logger.info(f"Attacks detected: {self.stats['attack_count']}")
+        logger.info(f"IPs blocked: {len(self.blocked_ips)}")
+        if self.blocked_ips:
+            for ip in sorted(self.blocked_ips):
+                logger.info(f"  BLOCKED: {ip}")
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description='Real-time SSH Brute-force Detection')
+    parser.add_argument('--mode', choices=['realtime', 'batch'], default='realtime')
+    parser.add_argument('--logfile', default='/var/log/auth.log')
+    parser.add_argument('--window', type=int, default=2)
+    args = parser.parse_args()
+
+    monitor = RealTimeSSHMonitor(
+        log_file=args.logfile,
+        time_window_minutes=args.window
+    )
+
+    if args.mode == 'realtime':
+        monitor.tail_file()
+    elif args.mode == 'batch':
+        monitor.process_file(args.logfile)
+
+
+if __name__ == '__main__':
+    main()

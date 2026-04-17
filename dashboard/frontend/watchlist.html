@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchlist · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+</head>
+<body data-route="/watchlist">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Watchlist</h1>
+      </div>
+      <div class="actions">
+        <input type="search" id="search" placeholder="Filter IP…">
+        <button class="btn btn-ghost" id="btn-refresh">Refresh</button>
+        <a class="btn btn-primary" href="/blocklist">Blocklist →</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid reveal reveal-2">
+      <div class="kpi kpi-warn">
+        <div class="kpi-label"><span class="dot"></span>Active warnings</div>
+        <div class="kpi-value" id="kpi-active">—</div>
+        <div class="kpi-meta">Under observation</div>
+      </div>
+      <div class="kpi kpi-neutral">
+        <div class="kpi-label"><span class="dot"></span>Mail dispatched</div>
+        <div class="kpi-value" id="kpi-mail">—</div>
+        <div class="kpi-meta">to admin</div>
+      </div>
+      <div class="kpi kpi-hot">
+        <div class="kpi-label"><span class="dot"></span>Pending promotion</div>
+        <div class="kpi-value" id="kpi-pending">—</div>
+        <div class="kpi-meta">Close to block</div>
+      </div>
+      <div class="kpi kpi-cold">
+        <div class="kpi-label"><span class="dot"></span>Marked safe</div>
+        <div class="kpi-value" id="kpi-safe">—</div>
+        <div class="kpi-meta">Manual override</div>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Active observation</div>
+        <div class="meta"><span class="pulse pulse-warn"></span><span id="live-status">Live stream</span></div>
+      </div>
+      <div class="panel-body" id="wl-list">
+        <div class="empty">
+          <div class="icon">⌛</div>
+          Loading watchlist…
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/page-watchlist.js"></script>
+</body>
+</html>

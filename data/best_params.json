@@ -1,0 +1,6 @@
+{
+  "IF_contamination": 0.02,
+  "SVM_nu": 0.005,
+  "LOF_n_neighbors": 5,
+  "LOF_contamination": 0.01
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model performance · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+<body data-route="/model">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Model performance</h1>
+        <div class="sub">Selected detector: <strong id="selected-model">Isolation Forest</strong>. Trained on normal traffic only and evaluated on held-out honeypot data — no label leakage.</div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-ghost" href="/early-prediction">Prediction lab →</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid reveal reveal-2">
+      <div class="kpi kpi-neutral">
+        <div class="kpi-label"><span class="dot"></span>AUC-ROC</div>
+        <div class="kpi-value" id="kpi-auc">—</div>
+        <div class="kpi-meta">Ranking quality</div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-label"><span class="dot"></span>F1 score</div>
+        <div class="kpi-value" id="kpi-f1">—</div>
+        <div class="kpi-meta">Harmonic mean</div>
+      </div>
+      <div class="kpi kpi-cold">
+        <div class="kpi-label"><span class="dot"></span>Precision · Recall</div>
+        <div class="kpi-value" id="kpi-pr">—</div>
+        <div class="kpi-meta">Trade-off</div>
+      </div>
+      <div class="kpi kpi-hot">
+        <div class="kpi-label"><span class="dot"></span>False positive rate</div>
+        <div class="kpi-value" id="kpi-fpr">—</div>
+        <div class="kpi-meta">Lower is better</div>
+      </div>
+    </section>
+
+    <section class="grid-2 reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Candidate comparison</div>
+          <div class="meta dim">AUC-ROC vs F1</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-comparison" class="chart-box"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Confusion matrix</div>
+          <div class="meta dim" id="cm-meta">—</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-confusion" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-4" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Feature importance</div>
+        <div class="meta dim">Top contributors to the score</div>
+      </div>
+      <div class="panel-body">
+        <div id="chart-features" class="chart-box tall"></div>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-5" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>All candidates · metrics</div>
+        <div class="meta dim">Source-based split · no leakage</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="metrics-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>AUC-ROC</th>
+              <th>AUC-PR</th>
+              <th>F1</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>FPR</th>
+              <th>Accuracy</th>
+              <th>Rank</th>
+              <th>Selected</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-5" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Ablation</div>
+        <div class="meta dim">Contribution of each layer</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="ablation-table">
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th>AUC-ROC</th>
+              <th>F1</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-2 reveal reveal-6" style="margin-top: var(--sp-5)">
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Statistical comparison</div>
+          <div class="meta dim">Averaged over 10 seeds</div>
+        </div>
+        <div class="panel-body" id="stat-test-block">
+          <div class="dim" style="font-size: var(--fs-sm);">Loading…</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Selection rationale</div>
+        </div>
+        <div class="panel-body">
+          <div class="rationale">
+            <div class="r-item chosen">
+              <span class="r-tag">Chosen · Isolation Forest</span>
+              <p>Best balance of ranking quality and throughput. Linear-time scoring per event — acceptable on a streaming auth log. Trains on normal traffic only, so no attack labels needed.</p>
+            </div>
+            <div class="r-item rejected">
+              <span class="r-tag">Rejected · One-Class SVM</span>
+              <p>Competitive accuracy but quadratic scoring cost. Too slow for real-time streaming and sensitive to kernel hyper-parameters.</p>
+            </div>
+            <div class="r-item rejected">
+              <span class="r-tag">Rejected · LOF and autoencoder</span>
+              <p>LOF needs a neighbour lookup per score and doesn't scale as the daemon runs longer. An autoencoder wants a GPU for comparable latency and is harder to explain to operators.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/charts.js"></script>
+<script src="/assets/js/page-model.js"></script>
+</body>
+</html>

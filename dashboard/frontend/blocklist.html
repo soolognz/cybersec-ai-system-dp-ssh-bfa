@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blocklist · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+</head>
+<body data-route="/blocklist">
+
+<div id="app">
+  <div class="page">
+
+    <header class="page-header reveal reveal-1">
+      <div class="titles">
+        <h1>Blocklist</h1>
+      </div>
+      <div class="actions">
+        <input type="search" id="search" placeholder="Filter IP…">
+        <button class="btn btn-ghost" id="btn-refresh">Refresh</button>
+        <a class="btn btn-ghost" href="/watchlist">Watchlist →</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid reveal reveal-2">
+      <div class="kpi kpi-hot">
+        <div class="kpi-label"><span class="dot"></span>Total blocked</div>
+        <div class="kpi-value" id="kpi-total">—</div>
+      </div>
+      <div class="kpi kpi-neutral">
+        <div class="kpi-label"><span class="dot"></span>Auto-blocked</div>
+        <div class="kpi-value" id="kpi-auto">—</div>
+        <div class="kpi-meta">by detector</div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-label"><span class="dot"></span>Manual bans</div>
+        <div class="kpi-value" id="kpi-manual">—</div>
+        <div class="kpi-meta">Admin override</div>
+      </div>
+      <div class="kpi kpi-cold">
+        <div class="kpi-label"><span class="dot"></span>Mail sent</div>
+        <div class="kpi-value" id="kpi-mail">—</div>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-3" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>All blocked IPs</div>
+        <div class="meta dim">Sorted by last activity</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="bl-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>IP</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Country</th>
+              <th>Fails</th>
+              <th>Anomaly</th>
+              <th>EWMA</th>
+              <th>Enforced</th>
+              <th>Mail</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel reveal reveal-4" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Action ledger</div>
+        <div class="meta dim">Audit trail · most recent first</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt" id="actions-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th><th>IP</th><th>Action</th>
+              <th>Source</th><th>By</th><th>Reason</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/page-blocklist.js"></script>
+</body>
+</html>

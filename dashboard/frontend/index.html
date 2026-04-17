@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview · Sentinel</title>
+  <link rel="stylesheet" href="/assets/css/tokens.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/layout.css">
+  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="/assets/css/pages.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+<body data-route="/">
+
+<div id="app">
+  <div class="page">
+
+    <!-- Threat banner -->
+    <section class="threat-banner lvl-low reveal reveal-1" id="threat-banner">
+      <div class="lvl-block">
+        <div class="lvl-label">System threat level</div>
+        <div class="lvl-value" id="threat-level">--</div>
+      </div>
+      <div class="desc" id="threat-desc">Loading...</div>
+      <div>
+        <div class="clock-label">UTC+7</div>
+        <div class="clock" id="big-clock">--:--:--</div>
+      </div>
+    </section>
+
+    <!-- KPI strip -->
+    <section class="kpi-grid reveal reveal-2" style="margin-top: var(--sp-5)">
+      <div class="kpi kpi-neutral">
+        <div class="kpi-label"><span class="dot"></span>Events · 24h</div>
+        <div class="kpi-value" id="kpi-events-24h">--</div>
+        <div class="kpi-meta">Last hour: <strong id="kpi-events-1h">--</strong></div>
+      </div>
+      <div class="kpi kpi-warn">
+        <div class="kpi-label"><span class="dot"></span>Warnings</div>
+        <div class="kpi-value" id="kpi-warnings">--</div>
+        <div class="kpi-meta">Active warning events</div>
+      </div>
+      <div class="kpi kpi-hot">
+        <div class="kpi-label"><span class="dot"></span>Blocked</div>
+        <div class="kpi-value" id="kpi-blocked">--</div>
+        <div class="kpi-meta">IPs auto + manual</div>
+      </div>
+      <div class="kpi kpi-cold">
+        <div class="kpi-label"><span class="dot"></span>Tracked IPs</div>
+        <div class="kpi-value" id="kpi-tracked">--</div>
+        <div class="kpi-meta">Avg trust: <strong id="kpi-trust">--</strong></div>
+      </div>
+    </section>
+
+    <!-- Charts: Timeline + Distribution -->
+    <section class="grid-2 reveal reveal-3" style="margin-top: var(--sp-5); gap: var(--sp-5)">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Alert Timeline (24h)</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-timeline" class="chart-box"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div class="title"><span class="dot-accent"></span>Alert Distribution</div>
+        </div>
+        <div class="panel-body">
+          <div id="chart-distribution" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Decision Layer Activity -->
+    <section class="panel reveal reveal-4" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Decision Layer Activity</div>
+        <div class="meta dim">Which AI layers made the decisions (real-time from ES)</div>
+      </div>
+      <div class="panel-body">
+        <div id="chart-layers" class="chart-box"></div>
+      </div>
+    </section>
+
+    <!-- Top IPs table -->
+    <section class="panel reveal reveal-5" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Top Tracked IPs</div>
+        <div class="meta"><a href="/blocklist">View blocklist →</a></div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="top-ips-table">
+          <thead>
+            <tr>
+              <th>#</th><th>IP</th><th>Status</th><th>Fails</th>
+              <th>Events</th><th>Trust</th><th>Score</th>
+              <th>EWMA</th><th>Last seen</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Recent alerts -->
+    <section class="panel reveal reveal-6" style="margin-top: var(--sp-5)">
+      <div class="panel-head">
+        <div class="title"><span class="dot-accent"></span>Recent Alerts</div>
+        <div class="meta dim">Latest WARNING + CRITICAL from detection engine</div>
+      </div>
+      <div class="panel-body flush">
+        <table class="dt zebra" id="recent-alerts-table">
+          <thead>
+            <tr>
+              <th>Time</th><th>IP</th><th>Level</th><th>Layer</th>
+              <th>Score</th><th>Action</th><th>Fails</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/charts.js"></script>
+<script src="/assets/js/page-overview.js"></script>
+</body>
+</html>

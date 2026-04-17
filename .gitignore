@@ -1,0 +1,113 @@
+# =========================================================================
+# ssh-ai-repo .gitignore
+# Generated 2026-04-17 for push to github.com/soolognz/cybersec-ai-system-dp-ssh-bfa
+# =========================================================================
+
+# -------------------- Python runtime artefacts --------------------
+venv/
+env/
+.env
+.env.*
+*.env
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# -------------------- Secrets / credentials --------------------
+*.key
+*.pem
+*.p12
+*.pfx
+*_rsa
+*_rsa.pub
+*_ed25519
+*_ed25519.pub
+*_dsa
+authorized_keys
+known_hosts
+credentials*
+secrets*
+.token*
+*.token
+
+# -------------------- Backup / ephemeral --------------------
+*.bak
+*.bak.*
+*.bak_*
+*.backup
+*.orig
+*.tmp
+*.swp
+*.swo
+*~
+.#*
+
+# -------------------- OS / editor junk --------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.sublime-*
+
+# -------------------- Review material (not for public) --------------------
+review/
+
+# -------------------- Large datasets (follow README to download) --------------------
+dataset/CIC-IDS-2017/*.csv
+dataset/**/*.pcap
+dataset/**/*.parquet
+
+# -------------------- Raw experimental data (PII: real attacker IPs) --------------------
+data/*.csv
+data/*.jsonl
+pipeline/data/*.csv
+pipeline/data/*.jsonl
+external_test/*.csv
+external_test/loghub_openssh/
+
+# Keep small JSON configs that code needs
+!data/feature_cols.json
+!data/best_params.json
+!data/model_metrics.json
+!data/ratio_analysis.json
+!data/phase_results.json
+!data/feature_importance.csv
+!pipeline/data/feature_cols.json
+!pipeline/data/best_params.json
+!pipeline/data/model_metrics.json
+!pipeline/data/ratio_analysis.json
+!pipeline/data/phase_results.json
+!pipeline/data/feature_importance.csv
+!pipeline/data/ratio_comparison.csv
+
+# -------------------- Live logs / daemon state (PII + ephemeral) --------------------
+logs/
+*.jsonl
+*.log
+!blocked_attempts.log.gitkeep
+.sincedb_*
+monitor_state.json
+ban_list.txt
+mail_log.json
+.username_state.json
+
+# -------------------- Results heavy binaries --------------------
+# plots / small CSVs are fine; exclude heavy replay artefacts
+results/**/raw_predictions/
+results/**/*.npy
+results/**/*.npz
+
+# -------------------- Docker build artefacts --------------------
+*.dockerignore.bak
+.docker/
+
+# -------------------- Fail2Ban runtime --------------------
+fail2ban/*.db
+fail2ban/*.sock

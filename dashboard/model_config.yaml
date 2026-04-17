@@ -1,0 +1,194 @@
+# Model Configuration for SSH Brute-Force Detection System
+# ========================================================
+
+data:
+  auth_log:
+    simulation: "dataset/auth_log/simulation_auth.log.log"
+    honeypot: "dataset/auth_log/honeypot_auth.log.log"
+  cic_ids_2017:
+    directory: "dataset/CIC-IDS-2017/"
+    relevant_files:
+      - "Tuesday-WorkingHours.pcap_ISCX.csv"        # SSH-Patator
+      - "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv"  # Web Attack Brute Force
+
+preprocessing:
+  time_window_seconds: 60
+  sliding_window_step: 30
+  scaler_method: robust            # robust > standard for heavy-tailed network data
+  outlier_iqr_factor: 3.0
+  correlation_threshold: 0.95
+
+split:
+  # Auth.log: source-based (simulation->train, honeypot->test)
+  # CIC: stratified random
+  auth_log_strategy: source_based
+  cic_strategy: stratified
+  val_size: 0.15
+
+labeling:
+  # Honeypot labeling: failure-based rule (PIPELINE_ANALYSIS.md Section 4.3)
+  # attack = (failed_attempts > 0 AND accepted_attempts == 0)
+  # No tunable thresholds - rule is parameter-free by design.
+  # Old 4-signal heuristic was removed after empirical audit (2026-04-10)
+  # showed it mislabeled 98.7% of attack windows due to mistaking
+  # distributed credential stuffing for dictionary attack pattern.
+  rule: failure_based
+
+feature_engineering:
+  auth_log_features:
+    - failed_attempts_per_ip_per_window
+    - unique_usernames_per_ip
+    - avg_time_between_attempts
+    - success_failure_ratio
+    - session_duration
+    - unique_source_ports
+    - geographic_diversity_score
+    - hour_of_day
+    - is_outside_business_hours
+  cic_features_select:
+    - Destination Port
+    - Flow Duration
+    - Total Fwd Packets
+    - Total Backward Packets
+    - Flow Bytes/s
+    - Flow Packets/s
+    - Fwd Packet Length Mean
+    - Bwd Packet Length Mean
+    - Flow IAT Mean
+    - Flow IAT Std
+
+models:
+  isolation_forest:
+    n_estimators: 200
+    contamination: 0.1
+    max_samples: "auto"
+    random_state: 42
+  one_class_svm:
+    kernel: "rbf"
+    gamma: "scale"
+    nu: 0.1
+  local_outlier_factor:
+    n_neighbors: 20
+    contamination: 0.1
+
+dynamic_threshold:
+  # EWMA control chart parameters (Bouyeddou et al. 2021, Harrou et al. 2021).
+  # The control limit is anchored to NORMAL traffic (μ₀, σ₀ from warm-up
+  # on simulation_auth.log) and never adapts to attacker behavior.
+  ewma_alpha: 0.3            # smoothing factor in (0, 1] - 0.3 = compromise
+  control_limit_L: 2.7       # control limit width in σ_Z units
+                             # L=2.7 → ARL₀≈370 with α=0.3 (L&S 1990 Tab.3)
+                             # L=3.0 → ARL₀≈500 (more conservative)
+  cooldown_period_seconds: 300
+  info_ratio: 0.7            # Z_t / UCL ratio that triggers INFO level
+  ai_proba_info: 0.85        # min calibrated AI proba for INFO escalation
+  ai_proba_critical: 0.95    # min calibrated AI proba for CRITICAL
+
+# ----------------------------------------------------------------------
+# Adaptive Trust Scoring (Hybrid extension ported from sibling SSH-AI
+# project — see docs/HYBRID_INTEGRATION.md and
+# scripts/ablation_adaptive_trust.py).
+#
+# The Phase-1 fair-comparison Isolation-Forest pipeline DOES NOT use
+# trust scoring (enabled=false) so the headline numbers in
+# results/honeypot/comparison_summary.csv remain bit-for-bit
+# reproducible. The hybrid pipeline (run_pipeline.py --hybrid) and the
+# realtime monitor daemon (src/realtime/monitor.py) DO use trust.
+# ----------------------------------------------------------------------
+adaptive_trust:
+  enabled: false             # default OFF — preserves Phase-1 results
+  gain_per_success: 0.25     # +trust per accepted login (max 1.0)
+  loss_per_fail: 0.05        # -trust per failed login (clamped at 0)
+  reset_fail_count: 10       # consecutive fails forcing trust → 0
+  max_trust: 1.0             # upper bound for the bounded score
+  decay_interval_s: 600      # 10 min — passive decay clock period
+  decay_per_interval: 0.05   # trust delta per decay step
+  threshold_multiplier: 2.5  # max factor by which trust raises eff. UCL
+
+# ----------------------------------------------------------------------
+# 4-layer Graduated Decision Logic (Hybrid extension)
+# Layered defense-in-depth on top of the EWMA control chart.
+# See dynamic_threshold.py:_check_alert_layered() and the ablation
+# script for the per-layer counter telemetry.
+# ----------------------------------------------------------------------
+layered_decision:
+  enabled: false             # default OFF — see comment above
+  min_fails_to_warn: 2       # Layer 1 floor (insufficient evidence)
+  hard_block_fails: 7        # Layer 2 hard-block safety net trigger
+                             # (scaled up by trust factor at runtime)
+
+change_detectors:
+  # Parallel L2 ensemble that runs alongside the EWMA chart. All detectors
+  # observe `raw_failed_attempts` per (ip, window) for fair comparison.
+  # References: Bouyeddou et al. (2021), Ngo et al. (2022), Siffer et al. (2017).
+  cusum:
+    # Tabular CUSUM (Montgomery 2009 §9.1; reviewed in Aminikhanghahi &
+    # Cook 2017). K = k·σ₀, H = h·σ₀. k=0.5, h=5.0 give ARL₀ ≈ 465.
+    k: 0.5
+    h: 5.0
+    cooldown_seconds: 300
+  page_hinkley:
+    # Page-Hinkley sequential change detector (Mouss et al. 2004;
+    # surveyed in Aminikhanghahi & Cook 2017). delta = minimum mean shift,
+    # lambda = alarm threshold.
+    # Tuned via scripts/page_hinkley_sensitivity.py: detection_rate 65.9%,
+    # early_rate 69.6%, pre_attack_far = 0.
+    delta: 0.005
+    lambda: 1.0
+    cooldown_seconds: 300
+  evt_spot:
+    # EVT-SPOT automatic threshold (Siffer et al. 2017 KDD). Uses Extreme
+    # Value Theory (GPD) to derive threshold from tail distribution — no
+    # manual L parameter needed. risk = target false alarm probability.
+    risk: 0.0001
+    init_quantile: 0.98
+    cooldown_seconds: 300
+    min_exceedances: 10
+  adaptive_ewma:
+    # Adaptive EWMA with self-tuning α (Haq 2020, Abbas et al. 2019,
+    # Capizzi & Masarotto 2003). α adapts based on prediction error
+    # magnitude — responsive to shifts, smooth during stable periods.
+    alpha_min: 0.05
+    alpha_max: 0.50
+    lambda: 5.0
+    control_limit_L: 2.7
+    cooldown_seconds: 300
+
+concept_drift:
+  # ADWIN (Bifet & Gavaldà 2007) monitors the IF score distribution and
+  # signals when the population has shifted enough to warrant retraining.
+  # This is the *adaptive* layer of the dynamic threshold system; it
+  # replaces the original PROJECT_PLAN.md "time-of-day adaptive rule"
+  # which was dropped because a hard time-of-day rule has no statistical
+  # justification and conflicts with the SQC anchoring of the EWMA chart.
+  adwin_delta: 0.002         # false alarm probability per cut
+  min_window_size: 64
+
+evaluation:
+  metrics:
+    - accuracy
+    - precision
+    - recall
+    - f1_score
+    - false_positive_rate
+    - roc_auc
+    - confusion_matrix
+    - detection_time
+  cross_validation_folds: 5
+
+elk_stack:
+  elasticsearch:
+    host: "localhost"
+    port: 9200
+    index: "ssh-bruteforce-logs"
+  logstash:
+    config: "logs/elk_config/logstash.conf"
+  kibana:
+    host: "localhost"
+    port: 5601
+
+fail2ban:
+  max_retry: 5
+  ban_time: 3600
+  find_time: 600
+  action: "iptables-multiport"

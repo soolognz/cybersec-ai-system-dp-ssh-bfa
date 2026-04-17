@@ -1,0 +1,18 @@
+{
+  "total_attack_ips": 625,
+  "detected_warning": 596,
+  "detected_critical": 557,
+  "undetected": 29,
+  "detection_rate_warning": 95.36,
+  "detection_rate_critical": 89.12,
+  "MTTD_warning_seconds": 1229.28,
+  "MTTD_critical_seconds": 3506.3,
+  "median_latency_warning": 273.63,
+  "median_latency_critical": 475.35,
+  "p95_latency_warning": 1825.13,
+  "p95_latency_critical": 6171.21,
+  "events_before_warning_mean": 6.5,
+  "fails_before_warning_mean": 2.0,
+  "events_before_critical_mean": 13.0,
+  "fails_before_critical_mean": 3.7
+}
